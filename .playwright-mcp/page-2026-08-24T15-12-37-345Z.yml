@@ -1,0 +1,51 @@
+- main [ref=e4]:
+  - button "Open sidebar" [ref=e7] [cursor=pointer]:
+    - generic [ref=e8]: side_nav_expand
+  - generic [ref=e13]: play_arrow
+  - generic [ref=e18]:
+    - navigation "Side Navigation" [ref=e19]:
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - navigation "Main actions menu" [ref=e24]:
+            - link "New chat" [ref=e28] [cursor=pointer]:
+              - /url: /app
+              - img [ref=e30]: gemini_chat
+            - link "Search chats" [ref=e35] [cursor=pointer]:
+              - /url: /search
+              - img [ref=e37]: search
+          - navigation "Additional actions menu" [ref=e39]:
+            - link "Images" [ref=e43] [cursor=pointer]:
+              - /url: /images
+              - img [ref=e45]: image_create
+            - link "Library" [ref=e50] [cursor=pointer]:
+              - /url: library
+              - img [ref=e52]: library
+        - generic:
+          - progressbar "Loading Gems and Recent conversations"
+        - generic:
+          - progressbar "Loading conversation history"
+        - group [ref=e54]:
+          - generic [ref=e56]:
+            - 'link "Google Account: Arushi S (arushi@webdeskinc.com)" [ref=e57] [cursor=pointer]':
+              - /url: https://accounts.google.com/SignOutOptions?continue=https://gemini.google.com
+            - button "Settings" [ref=e63] [cursor=pointer]:
+              - img [ref=e65]: settings
+            - generic [ref=e67]: Work
+    - generic [ref=e73]:
+      - generic [ref=e74]:
+        - heading "Conversation with Gemini" [level=1] [ref=e75]
+        - heading "What can I help with, Arushi?" [level=1] [ref=e89]
+      - generic [ref=e92]:
+        - group [ref=e93]:
+          - generic [ref=e96]:
+            - textbox "Enter a prompt for Gemini" [ref=e102]:
+              - text: Ask Gemini
+              - paragraph [ref=e103]
+              - text: encrypted
+            - button "Upload & tools" [ref=e109] [cursor=pointer]:
+              - img [ref=e111]: plus
+            - generic [ref=e113]:
+              - generic [ref=e114]: keyboard_arrow_down
+              - button "Dictate (^⇧D)" [ref=e120] [cursor=pointer]:
+                - img [ref=e122]: mic
+        - paragraph [ref=e126]

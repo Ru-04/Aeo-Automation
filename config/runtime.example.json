@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1",
+  "workspaceDir": "D:\\Seo-playwright",
+  "directories": {
+    "input": "input",
+    "output": "output",
+    "runs": "runs",
+    "artifacts": "artifacts",
+    "profiles": "profiles"
+  },
+  "profile": {
+    "probeProfileId": "phase0-session-retention"
+  },
+  "browser": {
+    "headed": true,
+    "launchTimeoutMs": 30000
+  },
+  "python": {
+    "command": "python",
+    "args": ["--version"],
+    "timeoutMs": 5000
+  },
+  "versions": {
+    "nodeMinimumMajor": 22,
+    "nodeMaximumMajorExclusive": 25,
+    "playwright": "1.62.1",
+    "typescript": "5.9.2"
+  }
+}

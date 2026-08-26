@@ -1,0 +1,546 @@
+- generic [ref=f4e1]:
+  - link "Skip to content" [ref=f4e2] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f4e6]:
+    - generic [ref=f4e8]:
+      - navigation "Sidebar":
+        - generic:
+          - generic:
+            - generic:
+              - button "Open sidebar"
+        - generic:
+          - generic:
+            - link "New chat":
+              - /url: /
+          - generic:
+            - button "Search"
+          - generic:
+            - button "Pinned"
+          - generic:
+            - button "Recents"
+        - generic:
+          - generic:
+            - button "Open profile menu"
+      - generic [ref=f4e9]:
+        - heading "Chat history" [level=2] [ref=f4e10]
+        - generic [ref=f4e11]:
+          - navigation "Chat history" [ref=f4e12]:
+            - generic [ref=f4e15]:
+              - link "Home" [ref=f4e16] [cursor=pointer]:
+                - /url: /
+                - generic [ref=f4e17]: ChatGPT
+              - generic [ref=f4e18]:
+                - button "Search" [ref=f4e19] [cursor=pointer]
+                - button "Close sidebar" [expanded] [ref=f4e22]
+            - list [ref=f4e26]:
+              - listitem [ref=f4e27]:
+                - link "New chat Control Shift O" [ref=f4e28] [cursor=pointer]:
+                  - /url: /
+                  - generic [ref=f4e29]: New chat
+                  - generic [ref=f4e37]:
+                    - generic "Control" [ref=f4e38]:
+                      - generic [ref=f4e39]: Ctrl
+                      - text: +
+                    - generic "Shift" [ref=f4e40]: +
+                    - generic [ref=f4e42]: O
+              - listitem
+            - link "Library" [ref=f4e44] [cursor=pointer]:
+              - /url: /library?entry_point=sidebar
+            - link "Scheduled" [ref=f4e51] [cursor=pointer]:
+              - /url: /scheduled
+            - link "Plugins" [ref=f4e58] [cursor=pointer]:
+              - /url: /plugins
+            - generic [ref=f4e65]: More
+            - generic [ref=f4e73]:
+              - button [expanded] [ref=f4e75] [cursor=pointer]:
+                - heading "Pinned" [level=2] [ref=f4e76]
+              - list [ref=f4e77]:
+                - listitem [ref=f4e78]:
+                  - generic [ref=f4e79]:
+                    - button "ParkCo" [ref=f4e1000] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e91] [cursor=pointer]
+                      - button "Open project options for ParkCo" [ref=f4e95] [cursor=pointer]
+                - listitem [ref=f4e99]:
+                  - generic [ref=f4e100]:
+                    - button "Purple Suitcase BD" [ref=f4e1011] [cursor=pointer]:
+                      - img "Purple Suitcase" [ref=f4e1013]
+                      - generic [ref=f4e103]: BD
+                    - generic:
+                      - button "Open project home" [ref=f4e109] [cursor=pointer]
+                      - button "Open project options for BD" [ref=f4e113] [cursor=pointer]
+                - listitem [ref=f4e117]:
+                  - generic [ref=f4e118]:
+                    - button "Roadmap" [ref=f4e1015] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e130] [cursor=pointer]
+                      - button "Open project options for Roadmap" [ref=f4e134] [cursor=pointer]
+                - listitem [ref=f4e138]:
+                  - generic [ref=f4e139]:
+                    - button "Blue Customize JD" [ref=f4e1026] [cursor=pointer]:
+                      - img "Blue Customize" [ref=f4e1028]
+                      - generic [ref=f4e142]: JD
+                    - generic:
+                      - button "Open project home" [ref=f4e148] [cursor=pointer]
+                      - button "Open project options for JD" [ref=f4e152] [cursor=pointer]
+                - listitem [ref=f4e156]:
+                  - generic [ref=f4e157]:
+                    - button "Kirtan" [ref=f4e1030] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e169] [cursor=pointer]
+                      - button "Open project options for Kirtan" [ref=f4e173] [cursor=pointer]
+                - listitem [ref=f4e177]:
+                  - generic [ref=f4e178]:
+                    - button "Red Plane WDS Parter Helper" [ref=f4e1041] [cursor=pointer]:
+                      - img "Red Plane" [ref=f4e1043]
+                      - generic [ref=f4e181]: WDS Parter Helper
+                    - generic:
+                      - button "Open project home" [ref=f4e187] [cursor=pointer]
+                      - button "Open project options for WDS Parter Helper" [ref=f4e191] [cursor=pointer]
+                - listitem [ref=f4e195]:
+                  - generic [ref=f4e196]:
+                    - button "MG" [ref=f4e1045] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e208] [cursor=pointer]
+                      - button "Open project options for MG" [ref=f4e212] [cursor=pointer]
+                - listitem [ref=f4e216]:
+                  - link "Next steps BigCommerce setup, pinned conversation" [ref=f4e217] [cursor=pointer]:
+                    - /url: /c/6a3e7e1e-418c-83ee-895d-80583f5396c8
+                    - generic [ref=f4e218]: Next steps BigCommerce setup
+                    - generic [ref=f4e229]:
+                      - button "Unpin Next steps BigCommerce setup" [ref=f4e230]
+                      - button "Open conversation options for Next steps BigCommerce setup" [ref=f4e234]
+            - generic [ref=f4e238]:
+              - generic [ref=f4e239]:
+                - button [expanded] [ref=f4e240] [cursor=pointer]:
+                  - heading "Projects" [level=2] [ref=f4e241]
+                - generic [ref=f4e242]:
+                  - button "New project" [ref=f4e243] [cursor=pointer]
+                  - button "Organize chats" [ref=f4e247] [cursor=pointer]
+              - list [ref=f4e251]:
+                - listitem [ref=f4e273]:
+                  - generic [ref=f4e274]:
+                    - button "Arushi" [ref=f4e1056] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e286] [cursor=pointer]
+                      - button "Open project options for Arushi" [ref=f4e290] [cursor=pointer]
+                - listitem [ref=f4e1067]:
+                  - generic [ref=f4e1068]:
+                    - button "Default color, black in light mode, white in dark mode Wrench Dipen A" [ref=f4e1069] [cursor=pointer]:
+                      - img "Default color, black in light mode, white in dark mode Wrench" [ref=f4e1072]
+                      - generic [ref=f4e1074]: Dipen A
+                    - generic:
+                      - button "Open project home" [ref=f4e1080] [cursor=pointer]
+                      - button "Open project options for Dipen A" [ref=f4e1084] [cursor=pointer]
+                - listitem [ref=f4e252]:
+                  - generic [ref=f4e253]:
+                    - button "Ayushi" [ref=f4e1088] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e265] [cursor=pointer]
+                      - button "Open project options for Ayushi" [ref=f4e269] [cursor=pointer]
+                - listitem [ref=f4e294]:
+                  - generic [ref=f4e295]:
+                    - button "KV Space" [ref=f4e1099] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e307] [cursor=pointer]
+                      - button "Open project options for KV Space" [ref=f4e311] [cursor=pointer]
+                - listitem [ref=f4e315]:
+                  - generic [ref=f4e316]:
+                    - button "Suhani" [ref=f4e1110] [cursor=pointer]
+                    - generic:
+                      - button "Open project home" [ref=f4e328] [cursor=pointer]
+                      - button "Open project options for Suhani" [ref=f4e332] [cursor=pointer]
+                - listitem [ref=f4e357]:
+                  - button "Show more" [ref=f4e358] [cursor=pointer]
+            - generic [ref=f4e361]:
+              - generic [ref=f4e362]:
+                - button [expanded] [ref=f4e363] [cursor=pointer]:
+                  - heading "Chats" [level=2] [ref=f4e364]
+                - generic [ref=f4e365]:
+                  - link "New chat" [ref=f4e366] [cursor=pointer]:
+                    - /url: /
+                  - button "Organize chats" [ref=f4e370] [cursor=pointer]
+              - list [ref=f4e375]:
+                - listitem [ref=f4e1152]:
+                  - link "Compare Toronto Print Studios" [ref=f4e1153] [cursor=pointer]:
+                    - /url: /c/6a8c538a-e758-83e8-9463-5e5cd5d8a871
+                    - generic [ref=f4e1157]:
+                      - button "Pin Compare Toronto Print Studios" [ref=f4e1158]
+                      - button "Open conversation options for Compare Toronto Print Studios" [ref=f4e1162]
+                - listitem [ref=f4e394]:
+                  - link "Review website URL, Work" [ref=f4e395] [cursor=pointer]:
+                    - /url: /c/6a889419-7958-83ee-acde-663fe88b7d68
+                    - generic [ref=f4e396]: Review website URL
+                    - generic [ref=f4e405]:
+                      - button "Pin Review website URL" [ref=f4e406]
+                      - button "Open conversation options for Review website URL" [ref=f4e410]
+                - listitem [ref=f4e414]:
+                  - link "Find Toronto print studios" [ref=f4e415] [cursor=pointer]:
+                    - /url: /c/6a8c4f28-d450-83e8-ab8e-1ba828f41754
+                    - generic [ref=f4e423]:
+                      - button "Pin Find Toronto print studios" [ref=f4e424]
+                      - button "Open conversation options for Find Toronto print studios" [ref=f4e428]
+                - listitem [ref=f4e432]:
+                  - link "Analyze file issues" [ref=f4e433] [cursor=pointer]:
+                    - /url: /c/6a8c4122-9e40-83ee-bdbe-b7a4f20f1f64
+                    - generic [ref=f4e441]:
+                      - button "Pin Analyze file issues" [ref=f4e442]
+                      - button "Open conversation options for Analyze file issues" [ref=f4e446]
+                - listitem [ref=f4e450]:
+                  - link "Burtynsky Printmakers" [ref=f4e451] [cursor=pointer]:
+                    - /url: /c/6a8c2010-5218-83e8-ad6b-4a933c27af79
+                    - generic [ref=f4e459]:
+                      - button "Pin Burtynsky Printmakers" [ref=f4e460]
+                      - button "Open conversation options for Burtynsky Printmakers" [ref=f4e464]
+                - listitem [ref=f4e468]:
+                  - link "Toronto Image Works Relationship" [ref=f4e469] [cursor=pointer]:
+                    - /url: /c/6a8c1fb9-b378-83ee-a487-7c4a6bd7b3a8
+                    - generic [ref=f4e477]:
+                      - button "Pin Toronto Image Works Relationship" [ref=f4e478]
+                      - button "Open conversation options for Toronto Image Works Relationship" [ref=f4e482]
+                - listitem [ref=f4e486]:
+                  - link "Total Image Works Overview" [ref=f4e487] [cursor=pointer]:
+                    - /url: /c/6a8c1f5c-ade4-83ee-9217-9708c37309cb
+                    - generic [ref=f4e495]:
+                      - button "Pin Total Image Works Overview" [ref=f4e496]
+                      - button "Open conversation options for Total Image Works Overview" [ref=f4e500]
+                - listitem [ref=f4e504]:
+                  - link "Toronto Photo Restoration" [ref=f4e505] [cursor=pointer]:
+                    - /url: /c/6a8c168a-0ff4-83ee-9fcd-8f721e27aa18
+                    - generic [ref=f4e513]:
+                      - button "Pin Toronto Photo Restoration" [ref=f4e514]
+                      - button "Open conversation options for Toronto Photo Restoration" [ref=f4e518]
+                - listitem [ref=f4e522]:
+                  - link "Toronto Digitization Options" [ref=f4e523] [cursor=pointer]:
+                    - /url: /c/6a8c1099-da0c-83ee-99cc-d6d8cf249171
+                    - generic [ref=f4e531]:
+                      - button "Pin Toronto Digitization Options" [ref=f4e532]
+                      - button "Open conversation options for Toronto Digitization Options" [ref=f4e536]
+                - listitem [ref=f4e540]:
+                  - link "Toronto Museum Framing Guide" [ref=f4e541] [cursor=pointer]:
+                    - /url: /c/6a8c0fa7-46ec-83e9-915c-b9e07625816c
+                    - generic [ref=f4e549]:
+                      - button "Pin Toronto Museum Framing Guide" [ref=f4e550]
+                      - button "Open conversation options for Toronto Museum Framing Guide" [ref=f4e554]
+                - listitem [ref=f4e558]:
+                  - link "Recommend Toronto Art Printing" [ref=f4e559] [cursor=pointer]:
+                    - /url: /c/6a8c0e94-3adc-83e9-a5cd-aaaad6ea7e3f
+                    - generic [ref=f4e567]:
+                      - button "Pin Recommend Toronto Art Printing" [ref=f4e568]
+                      - button "Open conversation options for Recommend Toronto Art Printing" [ref=f4e572]
+                - listitem [ref=f4e576]:
+                  - link "Toronto Art Printing Recommendations" [ref=f4e577] [cursor=pointer]:
+                    - /url: /c/6a8c09fb-2db8-83e9-b3fb-7ad6566ccca8
+                    - generic [ref=f4e585]:
+                      - button "Pin Toronto Art Printing Recommendations" [ref=f4e586]
+                      - button "Open conversation options for Toronto Art Printing Recommendations" [ref=f4e590]
+                - listitem [ref=f4e594]:
+                  - link "Toronto Giclee Printing Options" [ref=f4e595] [cursor=pointer]:
+                    - /url: /c/6a8c0987-1588-83e8-8776-5e4eafce091f
+                    - generic [ref=f4e603]:
+                      - button "Pin Toronto Giclee Printing Options" [ref=f4e604]
+                      - button "Open conversation options for Toronto Giclee Printing Options" [ref=f4e608]
+                - listitem [ref=f4e612]:
+                  - link "PDF to Spreadsheet" [ref=f4e613] [cursor=pointer]:
+                    - /url: /c/6a884596-c450-83e8-aeac-03b639cdac54
+                    - generic [ref=f4e621]:
+                      - button "Pin PDF to Spreadsheet" [ref=f4e622]
+                      - button "Open conversation options for PDF to Spreadsheet" [ref=f4e626]
+                - listitem [ref=f4e630]:
+                  - link "Daily AI Update" [ref=f4e631] [cursor=pointer]:
+                    - /url: /g/g-6a886caae2b88191906221cf1c8e0c31-mini-gpt/c/6a888fe4-9908-83e8-9382-38e4cdb3bad6
+                    - generic [ref=f4e639]:
+                      - button "Pin Daily AI Update" [ref=f4e640]
+                      - button "Open conversation options for Daily AI Update" [ref=f4e644]
+                - listitem [ref=f4e648]:
+                  - link "List Knowledge Files, Work" [ref=f4e649] [cursor=pointer]:
+                    - /url: /c/6a8888e7-e4d0-83e8-88ae-fbdcd6e67bc6
+                    - generic [ref=f4e650]: List Knowledge Files
+                    - generic [ref=f4e659]:
+                      - button "Pin List Knowledge Files" [ref=f4e660]
+                      - button "Open conversation options for List Knowledge Files" [ref=f4e664]
+                - listitem [ref=f4e668]:
+                  - link "Generate Detailed SOW, Work" [ref=f4e669] [cursor=pointer]:
+                    - /url: /c/6a887e7d-8a28-83ee-9254-3359a251fb09
+                    - generic [ref=f4e670]: Generate Detailed SOW
+                    - generic [ref=f4e679]:
+                      - button "Pin Generate Detailed SOW" [ref=f4e680]
+                      - button "Open conversation options for Generate Detailed SOW" [ref=f4e684]
+                - listitem [ref=f4e688]:
+                  - link "Website Format Evaluation, Work" [ref=f4e689] [cursor=pointer]:
+                    - /url: /c/6a887c16-2ff0-83e9-8aa1-f7cf32093a88
+                    - generic [ref=f4e690]: Website Format Evaluation
+                    - generic [ref=f4e699]:
+                      - button "Pin Website Format Evaluation" [ref=f4e700]
+                      - button "Open conversation options for Website Format Evaluation" [ref=f4e704]
+                - listitem [ref=f4e708]:
+                  - link "Create Detailed SOW, Work" [ref=f4e709] [cursor=pointer]:
+                    - /url: /c/6a885b5f-81d8-83ee-b847-ec96d2a6689d
+                    - generic [ref=f4e710]: Create Detailed SOW
+                    - generic [ref=f4e719]:
+                      - button "Pin Create Detailed SOW" [ref=f4e720]
+                      - button "Open conversation options for Create Detailed SOW" [ref=f4e724]
+                - listitem [ref=f4e728]:
+                  - link "Remove Project Management Sections, Work" [ref=f4e729] [cursor=pointer]:
+                    - /url: /c/6a885971-811c-83e9-ad2d-2c14e9fdd299
+                    - generic [ref=f4e730]: Remove Project Management Sections
+                    - generic [ref=f4e739]:
+                      - button "Pin Remove Project Management Sections" [ref=f4e740]
+                      - button "Open conversation options for Remove Project Management Sections" [ref=f4e744]
+                - listitem [ref=f4e748]:
+                  - link "Write Client Change Comment" [ref=f4e749] [cursor=pointer]:
+                    - /url: /c/6a8852ba-a998-83ee-bf00-5e7cf6aaab45
+                    - generic [ref=f4e757]:
+                      - button "Pin Write Client Change Comment" [ref=f4e758]
+                      - button "Open conversation options for Write Client Change Comment" [ref=f4e762]
+                - listitem [ref=f4e766]:
+                  - link "Change Icon Colour" [ref=f4e767] [cursor=pointer]:
+                    - /url: /c/6a884b64-faf0-83ee-bbdd-886070dd2291
+                    - generic [ref=f4e775]:
+                      - button "Pin Change Icon Colour" [ref=f4e776]
+                      - button "Open conversation options for Change Icon Colour" [ref=f4e780]
+                - listitem [ref=f4e784]:
+                  - link "Setup WordPress Sandbox, Work" [ref=f4e785] [cursor=pointer]:
+                    - /url: /c/6a8733dc-71e4-83ee-8355-6c630306ba73
+                    - generic [ref=f4e786]: Setup WordPress Sandbox
+                    - generic [ref=f4e795]:
+                      - button "Pin Setup WordPress Sandbox" [ref=f4e796]
+                      - button "Open conversation options for Setup WordPress Sandbox" [ref=f4e800]
+                - listitem [ref=f4e804]:
+                  - link "HeyGen Alternatives Spreadsheet" [ref=f4e805] [cursor=pointer]:
+                    - /url: /c/6a88323a-62d4-83ee-b24d-c84b5856bcb2
+                    - generic [ref=f4e813]:
+                      - button "Pin HeyGen Alternatives Spreadsheet" [ref=f4e814]
+                      - button "Open conversation options for HeyGen Alternatives Spreadsheet" [ref=f4e818]
+                - listitem [ref=f4e822]:
+                  - link "Social Media Captions and Hashtags" [ref=f4e823] [cursor=pointer]:
+                    - /url: /c/6a882bc4-e604-83ee-a3bc-00a1862407cf
+                    - generic [ref=f4e831]:
+                      - button "Pin Social Media Captions and Hashtags" [ref=f4e832]
+                      - button "Open conversation options for Social Media Captions and Hashtags" [ref=f4e836]
+                - listitem [ref=f4e840]:
+                  - link "Link FedEx To Shopify" [ref=f4e841] [cursor=pointer]:
+                    - /url: /c/6a88098a-8084-83e8-a08d-06884e08a80b
+                    - generic [ref=f4e849]:
+                      - button "Pin Link FedEx To Shopify" [ref=f4e850]
+                      - button "Open conversation options for Link FedEx To Shopify" [ref=f4e854]
+                - listitem [ref=f4e858]:
+                  - link "Hosting Cost Comparison" [ref=f4e859] [cursor=pointer]:
+                    - /url: /c/6a859860-720c-83ee-a770-b785f4fc014d
+                    - generic [ref=f4e867]:
+                      - button "Pin Hosting Cost Comparison" [ref=f4e868]
+                      - button "Open conversation options for Hosting Cost Comparison" [ref=f4e872]
+                - listitem [ref=f4e876]:
+                  - link "Generate Md Mockup Files, Work" [ref=f4e877] [cursor=pointer]:
+                    - /url: /c/6a874422-e388-83ee-83e1-6bfc0743f0b7
+                    - generic [ref=f4e878]: Generate Md Mockup Files
+                    - generic [ref=f4e887]:
+                      - button "Pin Generate Md Mockup Files" [ref=f4e888]
+                      - button "Open conversation options for Generate Md Mockup Files" [ref=f4e892]
+          - button "webdesk Plus, open profile menu" [ref=f4e898] [cursor=pointer]:
+            - generic [ref=f4e902]:
+              - generic [ref=f4e903]: webdesk
+              - generic [ref=f4e905]: Plus
+            - button "Download apps" [ref=f4e910]
+    - generic [ref=f4e915]:
+      - generic [ref=f4e916]:
+        - generic [ref=f4e917]:
+          - banner:
+            - generic [ref=f4e920]:
+              - button "Share" [ref=f4e1169] [cursor=pointer]
+              - button "More" [ref=f4e1174] [cursor=pointer]
+        - main [ref=f4e931]:
+          - generic [ref=f4e1178]:
+            - generic [ref=f4e1180]:
+              - generic [ref=f4e1181]:
+                - generic [ref=f4e1183]:
+                  - heading "You said:" [level=4] [ref=f4e1184]
+                  - generic [ref=f4e1186]:
+                    - generic [ref=f4e1187]: Who are the best fine art printing studios in Toronto?
+                    - generic [ref=f4e1192]:
+                      - group "Your message actions":
+                        - button "Copy message"
+                        - button "Share prompt"
+                        - button "Edit message"
+                - generic [ref=f4e1195]:
+                  - heading "ChatGPT said:" [level=4] [ref=f4e1196]
+                  - generic [ref=f4e1202]:
+                    - paragraph [ref=f4e1203]:
+                      - button "Give feedback" [ref=f4e1211] [cursor=pointer]
+                    - generic [ref=f4e1214]:
+                      - button "Open image details" [ref=f4e1217] [cursor=pointer]
+                      - button "Open image details" [ref=f4e1221] [cursor=pointer]
+                      - generic [ref=f4e1224]:
+                        - button "Open image details" [ref=f4e1225] [cursor=pointer]
+                        - generic: "6"
+                    - paragraph [ref=f4e1227]:
+                      - generic [ref=f4e1228]: Total Image Works
+                    - generic [ref=f4e1233]:
+                      - generic [ref=f4e1235]:
+                        - generic [ref=f4e1236]: "4.8"
+                        - generic [ref=f4e1239]: •
+                        - generic [ref=f4e1240]: Photo lab
+                        - generic [ref=f4e1241]: •
+                        - generic [ref=f4e1242]: Open
+                      - generic [ref=f4e1243]:
+                        - button "Website" [ref=f4e1244] [cursor=pointer]
+                        - generic [ref=f4e1247]: •
+                        - button "Directions" [ref=f4e1248] [cursor=pointer]
+                        - generic [ref=f4e1251]: •
+                        - button "(416) 703-1999" [ref=f4e1252] [cursor=pointer]
+                    - paragraph [ref=f4e1255]:
+                      - link "Total Image Works" [ref=f4e1258] [cursor=pointer]:
+                        - /url: https://totalimageworks.com/?utm_source=chatgpt.com
+                      - generic [ref=f4e1262]: Toronto Image Works
+                      - generic [ref=f4e1266]: Print Partner
+                      - link "totalimageworks.com" [ref=f4e1273] [cursor=pointer]:
+                        - /url: https://totalimageworks.com/?utm_source=chatgpt.com
+                      - link "totalimageworks.com" [ref=f4e1282] [cursor=pointer]:
+                        - /url: https://totalimageworks.com/services/fine-art-and-photo-printing/?utm_source=chatgpt.com
+                      - text: Colour Systems Inc.
+                    - paragraph [ref=f4e1288]:
+                      - link "Colour Systems Inc." [ref=f4e1291] [cursor=pointer]:
+                        - /url: https://www.coloursystemsinc.com/?utm_source=chatgpt.com
+                      - link "Colour Systems Inc." [ref=f4e1298] [cursor=pointer]:
+                        - /url: https://www.coloursystemsinc.com/?utm_source=chatgpt.com
+                      - link "Colour Systems Inc." [ref=f4e1307] [cursor=pointer]:
+                        - /url: https://www.coloursystemsinc.com/?utm_source=chatgpt.com
+                      - link "Colour Systems Inc." [ref=f4e1316] [cursor=pointer]:
+                        - /url: https://www.coloursystemsinc.com/articles/why-fine-art-giclee-printing?utm_source=chatgpt.com
+                      - generic [ref=f4e1322]: Colourgenics Fine Art Imaging
+                    - generic [ref=f4e1327]:
+                      - generic [ref=f4e1329]:
+                        - generic [ref=f4e1330]: "4.6"
+                        - generic [ref=f4e1333]: •
+                        - generic [ref=f4e1334]: Digital printing service
+                        - generic [ref=f4e1335]: •
+                        - generic [ref=f4e1336]: Closed
+                      - generic [ref=f4e1337]:
+                        - button "Website" [ref=f4e1338] [cursor=pointer]
+                        - generic [ref=f4e1341]: •
+                        - button "Directions" [ref=f4e1342] [cursor=pointer]
+                        - generic [ref=f4e1345]: •
+                        - button "(416) 461-3233" [ref=f4e1346] [cursor=pointer]
+                    - paragraph [ref=f4e1349]:
+                      - link "Colourgenics Fine Art Imaging" [ref=f4e1352] [cursor=pointer]:
+                        - /url: https://www.colourgenics.com/?utm_source=chatgpt.com
+                      - link "Colourgenics Fine Art Imaging" [ref=f4e1359] [cursor=pointer]:
+                        - /url: https://www.colourgenics.com/?utm_source=chatgpt.com
+                      - link "Colourgenics Fine Art Imaging" [ref=f4e1368] [cursor=pointer]:
+                        - /url: https://www.colourgenics.com/?utm_source=chatgpt.com
+                      - generic [ref=f4e1374]: Fine Art Print Studio - Giclee Printing
+                    - generic [ref=f4e1379]:
+                      - generic [ref=f4e1381]:
+                        - generic [ref=f4e1382]: "4.6"
+                        - generic [ref=f4e1385]: •
+                        - generic [ref=f4e1386]: Digital printing service
+                        - generic [ref=f4e1387]: •
+                        - generic [ref=f4e1388]: Open
+                      - generic [ref=f4e1389]:
+                        - button "Website" [ref=f4e1390] [cursor=pointer]
+                        - generic [ref=f4e1393]: •
+                        - button "Directions" [ref=f4e1394] [cursor=pointer]
+                        - generic [ref=f4e1397]: •
+                        - button "(416) 405-9929" [ref=f4e1398] [cursor=pointer]
+                    - paragraph [ref=f4e1401]:
+                      - link "Fine Art Print Studio" [ref=f4e1404] [cursor=pointer]:
+                        - /url: https://www.fineartprintstudio.com/?utm_source=chatgpt.com
+                      - link "Fine Art Print Studio" [ref=f4e1411] [cursor=pointer]:
+                        - /url: https://www.fineartprintstudio.com/?utm_source=chatgpt.com
+                      - generic [ref=f4e1417]: QSQ Giclee Boutique
+                    - generic [ref=f4e1422]:
+                      - generic [ref=f4e1424]:
+                        - generic [ref=f4e1425]: "4.9"
+                        - generic [ref=f4e1428]: •
+                        - generic [ref=f4e1429]: Print shop
+                        - generic [ref=f4e1430]: •
+                        - generic [ref=f4e1431]: Closed
+                      - generic [ref=f4e1432]:
+                        - button "Website" [ref=f4e1433] [cursor=pointer]
+                        - generic [ref=f4e1436]: •
+                        - button "Directions" [ref=f4e1437] [cursor=pointer]
+                        - generic [ref=f4e1440]: •
+                        - button "(647) 347-6253" [ref=f4e1441] [cursor=pointer]
+                    - paragraph [ref=f4e1444]:
+                      - link "QSQ Giclee Boutique" [ref=f4e1447] [cursor=pointer]:
+                        - /url: https://qsqinc.com/?utm_source=chatgpt.com
+                      - link "QSQ Giclee Boutique" [ref=f4e1454] [cursor=pointer]:
+                        - /url: https://qsqinc.com/?utm_source=chatgpt.com
+                      - generic [ref=f4e1460]: LePix Fine Art Printing
+                    - generic [ref=f4e1465]:
+                      - generic [ref=f4e1466]: Business to business service
+                      - generic [ref=f4e1469]:
+                        - button "Directions" [ref=f4e1470] [cursor=pointer]
+                        - generic [ref=f4e1473]: •
+                        - button "(437) 662-1015" [ref=f4e1474] [cursor=pointer]
+                    - paragraph [ref=f4e1477]:
+                      - link "LePix Fine Art Printing" [ref=f4e1480] [cursor=pointer]:
+                        - /url: https://www.lepix.ca/?utm_source=chatgpt.com
+                      - link "Lepix" [ref=f4e1487] [cursor=pointer]:
+                        - /url: https://www.lepix.ca/fine-art-printing/?utm_source=chatgpt.com
+                      - link "totalimageworks.com +2 Colour Systems Inc. +2" [ref=f4e1496] [cursor=pointer]:
+                        - /url: https://totalimageworks.com/?utm_source=chatgpt.com
+                        - generic [ref=f4e1497]:
+                          - generic [ref=f4e1498]:
+                            - generic [ref=f4e1499]: totalimageworks.com
+                            - generic [ref=f4e1502]: "+2"
+                          - generic [ref=f4e1503]:
+                            - generic [ref=f4e1504]: Colour Systems Inc.
+                            - generic [ref=f4e1507]: "+2"
+              - generic [ref=f4e1508]: ChatGPT can make mistakes. Check important info.
+            - generic:
+              - generic:
+                - generic:
+                  - button
+              - generic [ref=f4e1520]:
+                - complementary [ref=f4e1525]:
+                  - generic [ref=f4e1526]:
+                    - generic [ref=f4e1528]:
+                      - heading "Suspicious activity detected" [level=3] [ref=f4e1529]
+                      - generic [ref=f4e1532]:
+                        - text: It looks like someone else may be using your ChatGPT account. Please secure your account to regain access to all features.
+                        - link "Learn more" [ref=f4e1533] [cursor=pointer]:
+                          - /url: https://help.openai.com/en/articles/10471992
+                        - text: .
+                    - button "Close" [ref=f4e1535] [cursor=pointer]
+                - generic [ref=f4e1539]:
+                  - button "Add files and more" [ref=f4e1542] [cursor=pointer]
+                  - textbox "Chat with ChatGPT" [active] [ref=f4e960]:
+                    - paragraph [ref=f4e961]: Ask ChatGPT
+                  - generic [ref=f4e1545]:
+                    - button "5.6 Sol" [ref=f4e1548] [cursor=pointer]
+                    - generic [ref=f4e1550]:
+                      - button "Start dictation" [ref=f4e1552] [cursor=pointer]
+                      - button "Start Voice" [ref=f4e1555] [cursor=pointer]
+                - button [ref=f4e1558]
+                - button [ref=f4e1559]
+      - dialog:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - region
+                    - generic:
+                      - button [ref=f4e1561] [cursor=pointer]
+                      - generic [ref=f4e1565]:
+                        - button [ref=f4e1566] [cursor=pointer]
+                        - button [ref=f4e1568] [cursor=pointer]
+                - generic:
+                  - generic:
+                    - button
+                    - generic:
+                      - text: ©
+                      - link:
+                        - /url: https://www.mapbox.com/about/maps
+                        - text: Mapbox
+                      - link:
+                        - /url: https://www.mapbox.com/legal/end-user-terms
+                        - text: Terms
+                      - text: ©
+                      - link:
+                        - /url: http://www.openstreetmap.org/about
+                        - text: OpenStreetMap
+  - alert [ref=f4e983]
+  - status [ref=f4e984]

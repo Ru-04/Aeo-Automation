@@ -1,0 +1,14 @@
+interface:
+  display_name: SEO Citation Automation
+  short_description: Benchmark AI citations from spreadsheet prompts
+  default_prompt: Use $seo-automation to audit the attached workbook and prepare a
+    supervised three-platform citation benchmark.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

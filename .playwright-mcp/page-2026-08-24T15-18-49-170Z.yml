@@ -1,0 +1,80 @@
+- generic [ref=e1]:
+  - generic [ref=e6]:
+    - navigation "Main" [ref=e9]:
+      - generic [ref=e11]:
+        - link [ref=e13] [cursor=pointer]:
+          - /url: /
+          - img "Perplexity" [ref=e16]
+        - generic [ref=e21]:
+          - link "New" [ref=e22] [cursor=pointer]:
+            - /url: /
+          - generic: New
+        - generic [ref=e27]:
+          - generic [ref=e30]:
+            - link "Computer" [ref=e31] [cursor=pointer]:
+              - /url: /computer/tasks
+            - generic: Computer
+          - generic [ref=e34]:
+            - link "Artifacts" [ref=e35] [cursor=pointer]:
+              - /url: /computer/artifacts
+            - generic: Artifacts
+          - generic [ref=e38]:
+            - link "Customize" [ref=e39] [cursor=pointer]:
+              - /url: /computer/connectors
+            - generic: Customize
+          - generic [ref=e42]:
+            - link "Projects" [ref=e43] [cursor=pointer]:
+              - /url: /projects
+            - generic: Projects
+          - generic [ref=e46]:
+            - link "Sessions" [ref=e47] [cursor=pointer]:
+              - /url: /library
+            - generic: Sessions
+          - generic [ref=e49] [cursor=pointer]
+        - generic [ref=e51]:
+          - generic [ref=e52]:
+            - button "Upgrade plan" [ref=e54] [cursor=pointer]
+            - button "Notifications" [ref=e60] [cursor=pointer]
+          - button [ref=e70] [cursor=pointer]:
+            - generic [ref=e76]:
+              - img "Profile avatar" [ref=e80]
+              - generic:
+                - generic: Arushi S
+                - generic: Free plan
+    - main [ref=e82]:
+      - generic [ref=e276]:
+        - generic [ref=e277]:
+          - generic:
+            - generic:
+              - tablist "Answer mode tabs" [ref=e279]:
+                - tab "Answer" [selected] [ref=e280] [cursor=pointer]
+                - tab "Links" [ref=e283] [cursor=pointer]
+                - tab "Images" [ref=e286] [cursor=pointer]
+              - button "Share" [ref=e290] [cursor=pointer]
+        - generic [ref=e297]:
+          - tabpanel "Answer" [ref=e308]:
+            - generic [ref=e309]:
+              - generic [ref=e314]:
+                - generic:
+                  - button "Edit query"
+                  - button "Copy query"
+                - heading "Who are the best fine art printing studios in Toronto?" [level=1] [ref=e320]
+              - generic [ref=e325]:
+                - button "Looking up Toronto fine art printing options" [ref=e335] [cursor=pointer]
+                - generic [ref=e344]: Thinking
+          - button "Sources" [ref=e361] [cursor=pointer]
+          - button "Collapse pane" [ref=e369] [cursor=pointer]
+          - generic [ref=e387]:
+            - generic [ref=e389]:
+              - textbox [active] [ref=e390]:
+                - paragraph [ref=e391]
+              - generic: Ask a follow-up
+            - generic [ref=e393]:
+              - button "Add files or tools" [ref=e394] [cursor=pointer]
+              - generic [ref=e400]:
+                - button "Search" [pressed] [ref=e403] [cursor=pointer]
+                - button "Computer" [ref=e415] [cursor=pointer]
+            - generic [ref=e423]:
+              - button "Model" [ref=e425] [cursor=pointer]
+              - button "Stop response (Esc)" [ref=e433] [cursor=pointer]
+  - listbox "Typeahead menu"

@@ -1,0 +1,183 @@
+import { randomUUID } from "node:crypto";
+
+import {
+  SupervisedChatGPTRunService,
+  defaultWorkstationLockPath,
+  type SupervisedChatGPTRunResult,
+} from "../application/supervised-chatgpt-run.js";
+import { PlaywrightChatGPTPageResolver } from "../browser/adapters/chatgpt/playwright-page-resolver.js";
+import { ChatGPTPlatformAdapter } from "../browser/adapters/chatgpt/chatgpt-adapter.js";
+import { OperatorReviewBrowserRecoveryService } from "../browser/operator-review-browser-recovery.js";
+import { PlaywrightBrowserSessionManager } from "../browser/playwright-session-manager.js";
+import type { CompletionPolicy } from "../domain/completion.js";
+import type { RuntimeConfig } from "../domain/runtime-config.js";
+import { ProfileLeaseManager } from "../infrastructure/profile-lease-manager.js";
+import { AuditLog } from "../logging/audit-log.js";
+import { ArtifactRepository } from "../persistence/artifact-repository.js";
+import { ProfileRegistry } from "../persistence/profile-registry.js";
+import { RunPlanRepository } from "../persistence/run-plan-repository.js";
+import {
+  initializeClientWorkspaceStorage,
+  resolveClientWorkspaceStorage,
+} from "../persistence/storage-layout.js";
+import { ReconciliationService } from "../application/reconciliation-service.js";
+
+export interface RunChatGPTCliOptions {
+  readonly configPath?: string;
+  readonly clientId: string;
+  readonly workspaceId: string;
+  readonly planId: string;
+  readonly revision: number;
+  readonly profileId: string;
+  readonly executionKey: string;
+  readonly runId: string;
+  readonly operatorConfirmed: boolean;
+  readonly completionPolicy: CompletionPolicy;
+  readonly json: boolean;
+}
+
+function requireValue(args: readonly string[], index: number, option: string): string {
+  const value = args[index + 1];
+  if (value === undefined || value.trim() === "") throw new Error(`${option} requires a value`);
+  return value;
+}
+
+function positiveInteger(value: string, option: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1)
+    throw new Error(`${option} must be a positive integer`);
+  return parsed;
+}
+
+/** Parses only explicit, supervised command inputs; it does not prompt or infer approval. */
+export function parseRunChatGPTArgs(args: readonly string[]): RunChatGPTCliOptions {
+  let configPath: string | undefined;
+  let clientId: string | undefined;
+  let workspaceId: string | undefined;
+  let planId: string | undefined;
+  let revision: number | undefined;
+  let profileId: string | undefined;
+  let executionKey: string | undefined;
+  let runId: string | undefined;
+  let operatorConfirmed = false;
+  let policyVersion: string | undefined;
+  let stablePollsRequired: number | undefined;
+  let maximumPolls: number | undefined;
+  let json = false;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--confirm") operatorConfirmed = true;
+    else if (arg === "--json") json = true;
+    else if (arg === "--config") {
+      configPath = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--client") {
+      clientId = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--workspace") {
+      workspaceId = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--plan") {
+      planId = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--revision") {
+      revision = positiveInteger(requireValue(args, index, arg), arg);
+      index += 1;
+    } else if (arg === "--profile") {
+      profileId = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--execution") {
+      executionKey = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--run") {
+      runId = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--completion-policy-version") {
+      policyVersion = requireValue(args, index, arg);
+      index += 1;
+    } else if (arg === "--stable-polls") {
+      stablePollsRequired = positiveInteger(requireValue(args, index, arg), arg);
+      index += 1;
+    } else if (arg === "--maximum-polls") {
+      maximumPolls = positiveInteger(requireValue(args, index, arg), arg);
+      index += 1;
+    } else {
+      throw new Error(`Unknown argument: ${String(arg)}`);
+    }
+  }
+
+  if (
+    clientId === undefined ||
+    workspaceId === undefined ||
+    planId === undefined ||
+    revision === undefined ||
+    profileId === undefined ||
+    executionKey === undefined ||
+    policyVersion === undefined ||
+    stablePollsRequired === undefined ||
+    maximumPolls === undefined
+  ) {
+    throw new Error(
+      "Usage: run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N [--run ID] [--config PATH] [--json]",
+    );
+  }
+  if (stablePollsRequired > maximumPolls) {
+    throw new Error("--stable-polls must not exceed --maximum-polls");
+  }
+
+  return {
+    ...(configPath === undefined ? {} : { configPath }),
+    clientId,
+    workspaceId,
+    planId,
+    revision,
+    profileId,
+    executionKey,
+    runId: runId ?? `run-${randomUUID()}`,
+    operatorConfirmed,
+    completionPolicy: { version: policyVersion, stablePollsRequired, maximumPolls },
+    json,
+  };
+}
+
+export async function executeRunChatGPTCommand(
+  config: RuntimeConfig,
+  options: RunChatGPTCliOptions,
+): Promise<SupervisedChatGPTRunResult> {
+  const layout = resolveClientWorkspaceStorage(config, options.clientId, options.workspaceId);
+  initializeClientWorkspaceStorage(layout);
+  const runPlans = new RunPlanRepository(layout);
+  const profiles = new ProfileRegistry(layout);
+  const browserSessions = new PlaywrightBrowserSessionManager(profiles, config.browser);
+  const pages = new PlaywrightChatGPTPageResolver(browserSessions);
+  const service = new SupervisedChatGPTRunService({
+    layout,
+    owner: "supervised-local-cli",
+    runPlans,
+    profileRegistry: profiles,
+    profileLeases: new ProfileLeaseManager(profiles),
+    artifacts: new ArtifactRepository(layout),
+    browserSessions,
+    browserRecovery: new OperatorReviewBrowserRecoveryService(),
+    stageExecutor: (approved) =>
+      new ChatGPTPlatformAdapter(pages, {
+        expectedModel: approved.model,
+        expectedMode: approved.mode,
+        completionPolicy: options.completionPolicy,
+      }),
+    reconciliation: new ReconciliationService(),
+    audit: new AuditLog(layout),
+    workstationLockPath: defaultWorkstationLockPath(layout),
+  });
+  return service.execute({
+    planId: options.planId,
+    revision: options.revision,
+    clientId: options.clientId,
+    workspaceId: options.workspaceId,
+    profileId: options.profileId,
+    executionKey: options.executionKey,
+    runId: options.runId,
+    operatorConfirmed: options.operatorConfirmed,
+  });
+}

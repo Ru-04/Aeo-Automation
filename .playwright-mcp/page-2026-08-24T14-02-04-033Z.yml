@@ -1,0 +1,66 @@
+- generic [ref=f1e1]:
+  - link "Skip to content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f1e6]:
+    - generic [ref=f1e8]:
+      - navigation "Sidebar":
+        - generic:
+          - generic:
+            - generic:
+              - button "Open sidebar"
+        - generic:
+          - generic:
+            - link "New chat":
+              - /url: /
+          - generic:
+            - button "Search"
+          - generic:
+            - button "Recents"
+        - generic:
+          - generic:
+            - button "Open profile menu"
+      - generic [ref=f1e9]:
+        - heading "Chat history" [level=2] [ref=f1e10]
+        - generic [ref=f1e11]:
+          - navigation "Chat history" [ref=f1e12]:
+            - generic [ref=f1e15]:
+              - link "Home" [ref=f1e16] [cursor=pointer]:
+                - /url: /
+                - generic [ref=f1e17]: ChatGPT
+              - generic [ref=f1e18]:
+                - button "Search" [ref=f1e19] [cursor=pointer]
+                - button "Close sidebar" [expanded] [ref=f1e22]
+            - list [ref=f1e26]:
+              - listitem [ref=f1e27]:
+                - link "New chat" [ref=f1e28] [cursor=pointer]:
+                  - /url: /
+              - listitem
+            - link "Library" [ref=f1e35] [cursor=pointer]:
+              - /url: /library?entry_point=sidebar
+            - link "Scheduled" [ref=f1e42] [cursor=pointer]:
+              - /url: /scheduled
+            - link "Plugins" [ref=f1e49] [cursor=pointer]:
+              - /url: /plugins
+            - generic [ref=f1e56]: More
+          - button "WDS D Plus, open profile menu" [ref=f1e67] [cursor=pointer]:
+            - generic [ref=f1e71]:
+              - generic [ref=f1e72]: WDS D
+              - generic [ref=f1e74]: Plus
+            - button "Download apps" [ref=f1e79]
+    - generic [ref=f1e85]:
+      - generic [ref=f1e86]:
+        - banner:
+          - button "Temporary chat" [ref=f1e93] [cursor=pointer]
+      - main [ref=f1e100]:
+        - generic [ref=f1e102]:
+          - heading "Ready when you are." [level=1] [ref=f1e110]
+          - generic [ref=f1e119]:
+            - generic [ref=f1e123]:
+              - button "Add files and more" [ref=f1e126] [cursor=pointer]
+              - textbox "Chat with ChatGPT" [ref=f1e129]:
+                - /placeholder: Ask ChatGPT
+              - button "Send prompt" [disabled] [ref=f1e132] [cursor=pointer]
+            - button [disabled] [ref=f1e135]
+            - button [disabled] [ref=f1e136]
+  - alert [ref=f1e137]
+  - status [ref=f1e138]

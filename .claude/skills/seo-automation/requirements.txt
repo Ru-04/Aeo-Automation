@@ -1,0 +1,12 @@
+# seo-automation runtime dependencies.
+# Install before running scripts/inspect_workbook.py or scripts/update_workbook.py:
+#     pip install -r requirements.txt
+#
+# scripts/classify_citations.py and scripts/execution_key.py are stdlib-only and
+# need nothing from this file. CSV inspection and CSV writeback are stdlib-only too,
+# so a sandbox without openpyxl can still audit and update .csv inputs.
+#
+# Verified against CPython 3.9-3.13.
+
+openpyxl==3.1.5
+et-xmlfile==2.0.0

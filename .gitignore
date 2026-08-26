@@ -1,0 +1,19 @@
+# Dependencies and build outputs
+node_modules/
+.build/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local sensitive browser profiles (Contains operator session cookies & tokens)
+profiles/*
+!profiles/.gitkeep
+
+# Environment variables and logs
+.env
+.env.*
+*.log
+
+# Temporary execution locks
+*.lock

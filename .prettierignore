@@ -1,0 +1,11 @@
+.build/
+node_modules/
+profiles/
+runs/
+artifacts/
+.playwright-mcp/
+.claude/
+*.png
+package-lock.json
+*.md
+.mcp.json

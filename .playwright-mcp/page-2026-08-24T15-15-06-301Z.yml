@@ -1,0 +1,55 @@
+- main [ref=e4]:
+  - button "Open sidebar" [ref=e7] [cursor=pointer]:
+    - generic [ref=e8]: side_nav_expand
+  - generic [ref=e128]:
+    - generic: play_arrow
+    - button "Temporary chat" [ref=e132] [cursor=pointer]:
+      - img [ref=e134]: gemini_chat_temp
+  - generic [ref=e18]:
+    - navigation "Side Navigation" [ref=e19]:
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - navigation "Main actions menu" [ref=e24]:
+            - link "New chat" [ref=e28] [cursor=pointer]:
+              - /url: /app
+              - img [ref=e30]: gemini_chat
+            - link "Search chats" [ref=e35] [cursor=pointer]:
+              - /url: /search
+              - img [ref=e37]: search
+          - navigation "Additional actions menu" [ref=e39]:
+            - link "Images" [ref=e43] [cursor=pointer]:
+              - /url: /images
+              - img [ref=e45]: image_create
+            - link "Library" [ref=e50] [cursor=pointer]:
+              - /url: library
+              - img [ref=e52]: library
+        - group [ref=e54]:
+          - generic [ref=e56]:
+            - 'link "Google Account: Arushi S (arushi@webdeskinc.com)" [ref=e57] [cursor=pointer]':
+              - /url: https://accounts.google.com/SignOutOptions?continue=https://gemini.google.com
+            - button "Settings" [ref=e63] [cursor=pointer]:
+              - img [ref=e65]: settings
+            - generic [ref=e67]: Work
+    - generic [ref=e73]:
+      - generic [ref=e74]:
+        - heading "Conversation with Gemini" [level=1] [ref=e75]
+        - heading "What can I help with, Arushi?" [level=1] [ref=e89]
+      - generic [ref=e92]:
+        - group [ref=e93]:
+          - generic [ref=e96]:
+            - textbox "Enter a prompt for Gemini" [active] [ref=e102]:
+              - paragraph [ref=e103]: Who are the best fine art printing studios in Toronto?
+            - button "Upload & tools" [ref=e109] [cursor=pointer]:
+              - img [ref=e111]: plus
+            - generic [ref=e113]:
+              - group [ref=e137]:
+                - button "Open mode picker, currently Flash" [ref=e138]:
+                  - generic [ref=e140]:
+                    - generic [ref=e141]: Flash
+                    - img [ref=e143]: keyboard_arrow_down
+              - generic [ref=e115]:
+                - button "Dictate (^⇧D)" [ref=e120] [cursor=pointer]:
+                  - img [ref=e122]: mic
+                - button "Send message" [ref=e154] [cursor=pointer]:
+                  - img [ref=e156]: arrow_upward
+        - paragraph [ref=e126]

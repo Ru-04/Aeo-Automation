@@ -1,0 +1,575 @@
+- generic [ref=e1]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - status
+      - link "Skip to Content" [ref=e7] [cursor=pointer]:
+        - /url: "#start-of-content"
+    - region "Notifications Alt+T"
+    - banner [ref=e9]:
+      - link "My Library" [ref=e11] [cursor=pointer]:
+        - /url: /myprofile
+      - generic [ref=e20]:
+        - generic [ref=e22]:
+          - searchbox "Search my images and videos" [ref=e23]
+          - button "Search" [ref=e24] [cursor=pointer]
+        - button "1" [ref=e28] [cursor=pointer]
+        - button "Settings" [ref=e30] [cursor=pointer]
+        - button "Help Links" [ref=e33] [cursor=pointer]
+        - button [ref=e36] [cursor=pointer]:
+          - img "arushi" [ref=e38]
+    - generic [ref=e40]:
+      - generic [ref=e42]:
+        - button "Upload" [ref=e45] [cursor=pointer]
+        - list [ref=e47]:
+          - listitem "My Library" [ref=e48]:
+            - button "Toggle Menu" [expanded] [ref=e51] [cursor=pointer]
+            - link "My Library" [ref=e54] [cursor=pointer]:
+              - /url: /myprofile
+            - button "Create folder" [ref=e60] [cursor=pointer]
+          - list [ref=e61]:
+            - listitem "Recent (All Media)" [ref=e62]:
+              - link "Recent (All Media)" [ref=e65] [cursor=pointer]:
+                - /url: /myprofile/recent
+            - listitem "Videos" [ref=e67]:
+              - link "Videos" [ref=e70] [cursor=pointer]:
+                - /url: /myprofile/videos
+            - listitem "Images" [ref=e72]:
+              - link "Images" [ref=e75] [cursor=pointer]:
+                - /url: /myprofile/images
+            - listitem "seo test" [ref=e78]:
+              - link "seo test" [ref=e82] [cursor=pointer]:
+                - /url: /folder/HC3MwxObrbjI8
+              - button "More folder options" [ref=e87] [cursor=pointer]
+            - listitem "totalimagework" [ref=e88]:
+              - link "totalimagework" [ref=e92] [cursor=pointer]:
+                - /url: /folder/xVBeJOk7NLeSF
+              - button "More folder options" [ref=e97] [cursor=pointer]
+          - listitem "Team Libraries" [ref=e98]:
+            - button "Toggle Menu" [expanded] [ref=e101] [cursor=pointer]
+            - link "Team Libraries" [ref=e103] [cursor=pointer]:
+              - /url: /teams
+            - button "Create Team Library" [ref=e107] [cursor=pointer]
+          - list
+          - listitem "Collections" [ref=e108]:
+            - button "Toggle Menu" [expanded] [ref=e111] [cursor=pointer]
+            - link "Collections" [ref=e113] [cursor=pointer]:
+              - /url: /myprofile/collections
+            - button "Create Collection" [ref=e119] [cursor=pointer]
+          - list [ref=e120]:
+            - listitem "Recently Added" [ref=e121]:
+              - link "Recently Added" [ref=e124] [cursor=pointer]:
+                - /url: /myprofile/feed
+            - listitem "Tips & Use Cases" [ref=e126]:
+              - link "Tips & Use Cases" [ref=e129] [cursor=pointer]:
+                - /url: /collections/g000300lUpm27Ci6AQXEIxT3xiMa5
+              - generic [ref=e131]: "5"
+          - listitem [ref=e133]:
+            - link "Trash" [ref=e136] [cursor=pointer]:
+              - /url: /trash
+        - generic [ref=e139]:
+          - generic [ref=e140]:
+            - generic [ref=e141]:
+              - generic [ref=e142] [cursor=pointer]: Video Usage
+              - generic [ref=e143] [cursor=pointer]: 0/25
+            - progressbar [ref=e145]
+            - generic [ref=e146] [cursor=pointer]: "Current Plan: Starter"
+          - link "Upgrade to Pro" [ref=e148] [cursor=pointer]:
+            - /url: https://www.techsmith.com/redirect.asp?target=upgradeToPro&ver=2.*.*&lang=enu&os=na&product=screencast
+      - generic [ref=e151]:
+        - generic [ref=e153]:
+          - heading "My Library" [level=3] [ref=e155]
+          - generic [ref=e156]:
+            - generic [ref=e158]:
+              - generic [ref=e159]: Sort
+              - combobox "Sort" [ref=e160] [cursor=pointer]:
+                - option "Oldest First"
+                - option "Newest First" [selected]
+                - option "Title (A to Z)"
+                - option "Title (Z to A)"
+                - option "Least Views"
+                - option "Most Views"
+            - generic [ref=e161]:
+              - button "Grid View" [ref=e162] [cursor=pointer]
+              - button "List View" [ref=e163] [cursor=pointer]
+        - generic [ref=e164]:
+          - generic [ref=e165]:
+            - generic [ref=e166]: Folders
+            - button "Hide" [expanded] [ref=e167] [cursor=pointer]
+          - generic [ref=e169]:
+            - generic [ref=e172]:
+              - generic [ref=e174]:
+                - checkbox "Select seo test" [ref=e175] [cursor=pointer]
+                - generic [ref=e176] [cursor=pointer]
+              - link "seo test" [ref=e181] [cursor=pointer]:
+                - /url: /folder/HC3MwxObrbjI8
+              - button "More folder options" [ref=e183] [cursor=pointer]
+            - generic [ref=e186]:
+              - generic [ref=e188]:
+                - checkbox "Select totalimagework" [ref=e189] [cursor=pointer]
+                - generic [ref=e190] [cursor=pointer]
+              - link "totalimagework" [ref=e195] [cursor=pointer]:
+                - /url: /folder/xVBeJOk7NLeSF
+              - button "More folder options" [ref=e197] [cursor=pointer]
+          - generic [ref=e198]: Media
+          - generic [ref=e200]:
+            - generic [ref=e203]:
+              - generic [ref=e204]:
+                - generic [ref=e207]:
+                  - checkbox "Select Screenshot 2026-08-18 172037.png" [ref=e208] [cursor=pointer]
+                  - generic [ref=e209] [cursor=pointer]
+                - link "Screenshot 2026-08-18 172037.png" [ref=e210] [cursor=pointer]:
+                  - /url: /1ADPCKxuhQsN1
+                  - generic [ref=e211]: "0"
+              - generic [ref=e216]:
+                - link [ref=e218] [cursor=pointer]:
+                  - /url: /1ADPCKxuhQsN1
+                  - heading "Screenshot 2026-08-18 172037.png" [level=3] [ref=e219]
+                - generic [ref=e220]:
+                  - generic "Tue, 18 Aug 2026 11:50:55 GMT" [ref=e221]: 6 days ago
+                  - generic [ref=e222]:
+                    - button "Share" [ref=e223] [cursor=pointer]
+                    - button "More media options" [ref=e225] [cursor=pointer]
+            - generic [ref=e228]:
+              - generic [ref=e229]:
+                - generic [ref=e232]:
+                  - checkbox "Select Screenshot 2026-08-18 171930.png" [ref=e233] [cursor=pointer]
+                  - generic [ref=e234] [cursor=pointer]
+                - link "Screenshot 2026-08-18 171930.png" [ref=e235] [cursor=pointer]:
+                  - /url: /3dOZ6WI0d6dIe
+                  - generic [ref=e236]: "0"
+              - generic [ref=e241]:
+                - link [ref=e243] [cursor=pointer]:
+                  - /url: /3dOZ6WI0d6dIe
+                  - heading "Screenshot 2026-08-18 171930.png" [level=3] [ref=e244]
+                - generic [ref=e245]:
+                  - generic "Tue, 18 Aug 2026 11:49:42 GMT" [ref=e246]: 6 days ago
+                  - generic [ref=e247]:
+                    - button "Share" [ref=e248] [cursor=pointer]
+                    - button "More media options" [ref=e250] [cursor=pointer]
+            - generic [ref=e253]:
+              - generic [ref=e254]:
+                - generic [ref=e257]:
+                  - checkbox "Select Screenshot 2026-08-18 171823.png" [ref=e258] [cursor=pointer]
+                  - generic [ref=e259] [cursor=pointer]
+                - link "Screenshot 2026-08-18 171823.png" [ref=e260] [cursor=pointer]:
+                  - /url: /hOFnFSdEPWTfx
+                  - generic [ref=e261]: "0"
+              - generic [ref=e266]:
+                - link [ref=e268] [cursor=pointer]:
+                  - /url: /hOFnFSdEPWTfx
+                  - heading "Screenshot 2026-08-18 171823.png" [level=3] [ref=e269]
+                - generic [ref=e270]:
+                  - generic "Tue, 18 Aug 2026 11:48:33 GMT" [ref=e271]: 6 days ago
+                  - generic [ref=e272]:
+                    - button "Share" [ref=e273] [cursor=pointer]
+                    - button "More media options" [ref=e275] [cursor=pointer]
+            - generic [ref=e278]:
+              - generic [ref=e279]:
+                - generic [ref=e282]:
+                  - checkbox "Select Screenshot 2026-08-18 171710.png" [ref=e283] [cursor=pointer]
+                  - generic [ref=e284] [cursor=pointer]
+                - link "Screenshot 2026-08-18 171710.png" [ref=e285] [cursor=pointer]:
+                  - /url: /v7F9QR837YfBA
+                  - generic [ref=e286]: "0"
+              - generic [ref=e291]:
+                - link [ref=e293] [cursor=pointer]:
+                  - /url: /v7F9QR837YfBA
+                  - heading "Screenshot 2026-08-18 171710.png" [level=3] [ref=e294]
+                - generic [ref=e295]:
+                  - generic "Tue, 18 Aug 2026 11:47:19 GMT" [ref=e296]: 6 days ago
+                  - generic [ref=e297]:
+                    - button "Share" [ref=e298] [cursor=pointer]
+                    - button "More media options" [ref=e300] [cursor=pointer]
+            - generic [ref=e303]:
+              - generic [ref=e304]:
+                - generic [ref=e307]:
+                  - checkbox "Select Screenshot 2026-08-18 171542.png" [ref=e308] [cursor=pointer]
+                  - generic [ref=e309] [cursor=pointer]
+                - link "Screenshot 2026-08-18 171542.png" [ref=e310] [cursor=pointer]:
+                  - /url: /HkFrWezy7AyhJ
+                  - generic [ref=e311]: "0"
+              - generic [ref=e316]:
+                - link [ref=e318] [cursor=pointer]:
+                  - /url: /HkFrWezy7AyhJ
+                  - heading "Screenshot 2026-08-18 171542.png" [level=3] [ref=e319]
+                - generic [ref=e320]:
+                  - generic "Tue, 18 Aug 2026 11:45:59 GMT" [ref=e321]: 6 days ago
+                  - generic [ref=e322]:
+                    - button "Share" [ref=e323] [cursor=pointer]
+                    - button "More media options" [ref=e325] [cursor=pointer]
+            - generic [ref=e328]:
+              - generic [ref=e329]:
+                - generic [ref=e332]:
+                  - checkbox "Select Toronto Giclee Printing Options.png" [ref=e333] [cursor=pointer]
+                  - generic [ref=e334] [cursor=pointer]
+                - link "Toronto Giclee Printing Options.png" [ref=e335] [cursor=pointer]:
+                  - /url: /0SzoqmAisLxa7
+                  - generic [ref=e336]: "0"
+              - generic [ref=e341]:
+                - link [ref=e343] [cursor=pointer]:
+                  - /url: /0SzoqmAisLxa7
+                  - heading "Toronto Giclee Printing Options.png" [level=3] [ref=e344]
+                - generic [ref=e345]:
+                  - generic "Tue, 18 Aug 2026 10:37:13 GMT" [ref=e346]: 6 days ago
+                  - generic [ref=e347]:
+                    - button "Share" [ref=e348] [cursor=pointer]
+                    - button "More media options" [ref=e350] [cursor=pointer]
+            - generic [ref=e353]:
+              - generic [ref=e354]:
+                - generic [ref=e357]:
+                  - checkbox "Select G4.png" [ref=e358] [cursor=pointer]
+                  - generic [ref=e359] [cursor=pointer]
+                - link "G4.png" [ref=e360] [cursor=pointer]:
+                  - /url: /ww8HYsa3ZDy5T
+                  - generic [ref=e361]: "0"
+              - generic [ref=e366]:
+                - link [ref=e368] [cursor=pointer]:
+                  - /url: /ww8HYsa3ZDy5T
+                  - heading "G4.png" [level=3] [ref=e369]
+                - generic [ref=e370]:
+                  - generic "Tue, 18 Aug 2026 10:23:00 GMT" [ref=e371]: 6 days ago
+                  - generic [ref=e372]:
+                    - button "Share" [ref=e373] [cursor=pointer]
+                    - button "More media options" [ref=e375] [cursor=pointer]
+            - generic [ref=e378]:
+              - generic [ref=e379]:
+                - generic [ref=e382]:
+                  - checkbox "Select G3.png" [ref=e383] [cursor=pointer]
+                  - generic [ref=e384] [cursor=pointer]
+                - link "G3.png" [ref=e385] [cursor=pointer]:
+                  - /url: /AvNDLgEMaJVP3
+                  - generic [ref=e386]: "0"
+              - generic [ref=e391]:
+                - link [ref=e393] [cursor=pointer]:
+                  - /url: /AvNDLgEMaJVP3
+                  - heading "G3.png" [level=3] [ref=e394]
+                - generic [ref=e395]:
+                  - generic "Tue, 18 Aug 2026 10:22:59 GMT" [ref=e396]: 6 days ago
+                  - generic [ref=e397]:
+                    - button "Share" [ref=e398] [cursor=pointer]
+                    - button "More media options" [ref=e400] [cursor=pointer]
+            - generic [ref=e403]:
+              - generic [ref=e404]:
+                - generic [ref=e407]:
+                  - checkbox "Select G5.png" [ref=e408] [cursor=pointer]
+                  - generic [ref=e409] [cursor=pointer]
+                - link "G5.png" [ref=e410] [cursor=pointer]:
+                  - /url: /qYKloJXNQsH9t
+                  - generic [ref=e411]: "0"
+              - generic [ref=e416]:
+                - link [ref=e418] [cursor=pointer]:
+                  - /url: /qYKloJXNQsH9t
+                  - heading "G5.png" [level=3] [ref=e419]
+                - generic [ref=e420]:
+                  - generic "Tue, 18 Aug 2026 10:22:57 GMT" [ref=e421]: 6 days ago
+                  - generic [ref=e422]:
+                    - button "Share" [ref=e423] [cursor=pointer]
+                    - button "More media options" [ref=e425] [cursor=pointer]
+            - generic [ref=e428]:
+              - generic [ref=e429]:
+                - generic [ref=e432]:
+                  - checkbox "Select I.png" [ref=e433] [cursor=pointer]
+                  - generic [ref=e434] [cursor=pointer]
+                - link "I.png" [ref=e435] [cursor=pointer]:
+                  - /url: /tZWm5j5ENalcW
+                  - generic [ref=e436]: "1"
+              - generic [ref=e441]:
+                - link [ref=e443] [cursor=pointer]:
+                  - /url: /tZWm5j5ENalcW
+                  - heading "I.png" [level=3] [ref=e444]
+                - generic [ref=e445]:
+                  - generic "Mon, 17 Aug 2026 14:40:09 GMT" [ref=e446]: 7 days ago
+                  - generic [ref=e447]:
+                    - button "Share" [ref=e448] [cursor=pointer]
+                    - button "More media options" [ref=e450] [cursor=pointer]
+            - generic [ref=e453]:
+              - generic [ref=e454]:
+                - generic [ref=e457]:
+                  - checkbox "Select H.png" [ref=e458] [cursor=pointer]
+                  - generic [ref=e459] [cursor=pointer]
+                - link "H.png" [ref=e460] [cursor=pointer]:
+                  - /url: /CXL0ucwm9rB8M
+                  - generic [ref=e461]: "1"
+              - generic [ref=e466]:
+                - link [ref=e468] [cursor=pointer]:
+                  - /url: /CXL0ucwm9rB8M
+                  - heading "H.png" [level=3] [ref=e469]
+                - generic [ref=e470]:
+                  - generic "Mon, 17 Aug 2026 14:40:09 GMT" [ref=e471]: 7 days ago
+                  - generic [ref=e472]:
+                    - button "Share" [ref=e473] [cursor=pointer]
+                    - button "More media options" [ref=e475] [cursor=pointer]
+            - generic [ref=e478]:
+              - generic [ref=e479]:
+                - generic [ref=e482]:
+                  - checkbox "Select h (2).png" [ref=e483] [cursor=pointer]
+                  - generic [ref=e484] [cursor=pointer]
+                - link "h (2).png" [ref=e485] [cursor=pointer]:
+                  - /url: /V4gilroS9gp2K
+                  - generic [ref=e486]: "0"
+              - generic [ref=e491]:
+                - link [ref=e493] [cursor=pointer]:
+                  - /url: /V4gilroS9gp2K
+                  - heading "h (2).png" [level=3] [ref=e494]
+                - generic [ref=e495]:
+                  - generic "Mon, 17 Aug 2026 14:40:08 GMT" [ref=e496]: 7 days ago
+                  - generic [ref=e497]:
+                    - button "Share" [ref=e498] [cursor=pointer]
+                    - button "More media options" [ref=e500] [cursor=pointer]
+            - generic [ref=e503]:
+              - generic [ref=e504]:
+                - generic [ref=e507]:
+                  - checkbox "Select G.png" [ref=e508] [cursor=pointer]
+                  - generic [ref=e509] [cursor=pointer]
+                - link "G.png" [ref=e510] [cursor=pointer]:
+                  - /url: /HK1KspZVKjB3v
+                  - generic [ref=e511]: "2"
+              - generic [ref=e516]:
+                - link [ref=e518] [cursor=pointer]:
+                  - /url: /HK1KspZVKjB3v
+                  - heading "G.png" [level=3] [ref=e519]
+                - generic [ref=e520]:
+                  - generic "Mon, 17 Aug 2026 14:40:08 GMT" [ref=e521]: 7 days ago
+                  - generic [ref=e522]:
+                    - button "Share" [ref=e523] [cursor=pointer]
+                    - button "More media options" [ref=e525] [cursor=pointer]
+            - generic [ref=e528]:
+              - generic [ref=e529]:
+                - generic [ref=e532]:
+                  - checkbox "Select g (2).png" [ref=e533] [cursor=pointer]
+                  - generic [ref=e534] [cursor=pointer]
+                - link "g (2).png" [ref=e535] [cursor=pointer]:
+                  - /url: /W1XyKeheKLljW
+                  - generic [ref=e536]: "1"
+              - generic [ref=e541]:
+                - link [ref=e543] [cursor=pointer]:
+                  - /url: /W1XyKeheKLljW
+                  - heading "g (2).png" [level=3] [ref=e544]
+                - generic [ref=e545]:
+                  - generic "Mon, 17 Aug 2026 14:39:54 GMT" [ref=e546]: 7 days ago
+                  - generic [ref=e547]:
+                    - button "Share" [ref=e548] [cursor=pointer]
+                    - button "More media options" [ref=e550] [cursor=pointer]
+            - generic [ref=e553]:
+              - generic [ref=e554]:
+                - generic [ref=e557]:
+                  - checkbox "Select f.png" [ref=e558] [cursor=pointer]
+                  - generic [ref=e559] [cursor=pointer]
+                - link "f.png" [ref=e560] [cursor=pointer]:
+                  - /url: /AJS1yp3yQfpNc
+                  - generic [ref=e561]: "2"
+              - generic [ref=e566]:
+                - link [ref=e568] [cursor=pointer]:
+                  - /url: /AJS1yp3yQfpNc
+                  - heading "f.png" [level=3] [ref=e569]
+                - generic [ref=e570]:
+                  - generic "Mon, 17 Aug 2026 14:39:52 GMT" [ref=e571]: 7 days ago
+                  - generic [ref=e572]:
+                    - button "Share" [ref=e573] [cursor=pointer]
+                    - button "More media options" [ref=e575] [cursor=pointer]
+            - generic [ref=e578]:
+              - generic [ref=e579]:
+                - generic [ref=e582]:
+                  - checkbox "Select F.2.png" [ref=e583] [cursor=pointer]
+                  - generic [ref=e584] [cursor=pointer]
+                - link "F.2.png" [ref=e585] [cursor=pointer]:
+                  - /url: /q2LXDIbeM9QHF
+                  - generic [ref=e586]: "0"
+              - generic [ref=e591]:
+                - link [ref=e593] [cursor=pointer]:
+                  - /url: /q2LXDIbeM9QHF
+                  - heading "F.2.png" [level=3] [ref=e594]
+                - generic [ref=e595]:
+                  - generic "Mon, 17 Aug 2026 14:39:52 GMT" [ref=e596]: 7 days ago
+                  - generic [ref=e597]:
+                    - button "Share" [ref=e598] [cursor=pointer]
+                    - button "More media options" [ref=e600] [cursor=pointer]
+            - generic [ref=e603]:
+              - generic [ref=e604]:
+                - generic [ref=e607]:
+                  - checkbox "Select F.1.png" [ref=e608] [cursor=pointer]
+                  - generic [ref=e609] [cursor=pointer]
+                - link "F.1.png" [ref=e610] [cursor=pointer]:
+                  - /url: /8Jmppl1CNaVae
+                  - generic [ref=e611]: "3"
+              - generic [ref=e616]:
+                - link [ref=e618] [cursor=pointer]:
+                  - /url: /8Jmppl1CNaVae
+                  - heading "F.1.png" [level=3] [ref=e619]
+                - generic [ref=e620]:
+                  - generic "Mon, 17 Aug 2026 14:39:43 GMT" [ref=e621]: 7 days ago
+                  - generic [ref=e622]:
+                    - button "Share" [ref=e623] [cursor=pointer]
+                    - button "More media options" [ref=e625] [cursor=pointer]
+            - generic [ref=e628]:
+              - generic [ref=e629]:
+                - generic [ref=e632]:
+                  - checkbox "Select E.2.png" [ref=e633] [cursor=pointer]
+                  - generic [ref=e634] [cursor=pointer]
+                - link "E.2.png" [ref=e635] [cursor=pointer]:
+                  - /url: /PyPuwXsjWgJh3
+                  - generic [ref=e636]: "1"
+              - generic [ref=e641]:
+                - link [ref=e643] [cursor=pointer]:
+                  - /url: /PyPuwXsjWgJh3
+                  - heading "E.2.png" [level=3] [ref=e644]
+                - generic [ref=e645]:
+                  - generic "Mon, 17 Aug 2026 14:39:43 GMT" [ref=e646]: 7 days ago
+                  - generic [ref=e647]:
+                    - button "Share" [ref=e648] [cursor=pointer]
+                    - button "More media options" [ref=e650] [cursor=pointer]
+            - generic [ref=e653]:
+              - generic [ref=e654]:
+                - generic [ref=e657]:
+                  - checkbox "Select e.2 (2).png" [ref=e658] [cursor=pointer]
+                  - generic [ref=e659] [cursor=pointer]
+                - link "e.2 (2).png" [ref=e660] [cursor=pointer]:
+                  - /url: /4scHkyAHyojbJ
+                  - generic [ref=e661]: "1"
+              - generic [ref=e666]:
+                - link [ref=e668] [cursor=pointer]:
+                  - /url: /4scHkyAHyojbJ
+                  - heading "e.2 (2).png" [level=3] [ref=e669]
+                - generic [ref=e670]:
+                  - generic "Mon, 17 Aug 2026 14:39:42 GMT" [ref=e671]: 7 days ago
+                  - generic [ref=e672]:
+                    - button "Share" [ref=e673] [cursor=pointer]
+                    - button "More media options" [ref=e675] [cursor=pointer]
+            - generic [ref=e678]:
+              - generic [ref=e679]:
+                - generic [ref=e682]:
+                  - checkbox "Select E.1.png" [ref=e683] [cursor=pointer]
+                  - generic [ref=e684] [cursor=pointer]
+                - link "E.1.png" [ref=e685] [cursor=pointer]:
+                  - /url: /kYv5T7fGgsg3a
+                  - generic [ref=e686]: "1"
+              - generic [ref=e691]:
+                - link [ref=e693] [cursor=pointer]:
+                  - /url: /kYv5T7fGgsg3a
+                  - heading "E.1.png" [level=3] [ref=e694]
+                - generic [ref=e695]:
+                  - generic "Mon, 17 Aug 2026 14:39:37 GMT" [ref=e696]: 7 days ago
+                  - generic [ref=e697]:
+                    - button "Share" [ref=e698] [cursor=pointer]
+                    - button "More media options" [ref=e700] [cursor=pointer]
+            - generic [ref=e703]:
+              - generic [ref=e704]:
+                - generic [ref=e707]:
+                  - checkbox "Select e.1 (2).png" [ref=e708] [cursor=pointer]
+                  - generic [ref=e709] [cursor=pointer]
+                - link "e.1 (2).png" [ref=e710] [cursor=pointer]:
+                  - /url: /sed8BW7MKv8uJ
+                  - generic [ref=e711]: "1"
+              - generic [ref=e716]:
+                - link [ref=e718] [cursor=pointer]:
+                  - /url: /sed8BW7MKv8uJ
+                  - heading "e.1 (2).png" [level=3] [ref=e719]
+                - generic [ref=e720]:
+                  - generic "Mon, 17 Aug 2026 14:39:36 GMT" [ref=e721]: 7 days ago
+                  - generic [ref=e722]:
+                    - button "Share" [ref=e723] [cursor=pointer]
+                    - button "More media options" [ref=e725] [cursor=pointer]
+            - generic [ref=e728]:
+              - generic [ref=e729]:
+                - generic [ref=e732]:
+                  - checkbox "Select d.3.png" [ref=e733] [cursor=pointer]
+                  - generic [ref=e734] [cursor=pointer]
+                - link "d.3.png" [ref=e735] [cursor=pointer]:
+                  - /url: /SzdoqQWAScmTm
+                  - generic [ref=e736]: "1"
+              - generic [ref=e741]:
+                - link [ref=e743] [cursor=pointer]:
+                  - /url: /SzdoqQWAScmTm
+                  - heading "d.3.png" [level=3] [ref=e744]
+                - generic [ref=e745]:
+                  - generic "Mon, 17 Aug 2026 14:39:36 GMT" [ref=e746]: 7 days ago
+                  - generic [ref=e747]:
+                    - button "Share" [ref=e748] [cursor=pointer]
+                    - button "More media options" [ref=e750] [cursor=pointer]
+            - generic [ref=e753]:
+              - generic [ref=e754]:
+                - generic [ref=e757]:
+                  - checkbox "Select D.2.png" [ref=e758] [cursor=pointer]
+                  - generic [ref=e759] [cursor=pointer]
+                - link "D.2.png" [ref=e760] [cursor=pointer]:
+                  - /url: /0tP7SLmFPxyoZ
+                  - generic [ref=e761]: "1"
+              - generic [ref=e766]:
+                - link [ref=e768] [cursor=pointer]:
+                  - /url: /0tP7SLmFPxyoZ
+                  - heading "D.2.png" [level=3] [ref=e769]
+                - generic [ref=e770]:
+                  - generic "Mon, 17 Aug 2026 14:39:35 GMT" [ref=e771]: 7 days ago
+                  - generic [ref=e772]:
+                    - button "Share" [ref=e773] [cursor=pointer]
+                    - button "More media options" [ref=e775] [cursor=pointer]
+            - generic [ref=e778]:
+              - generic [ref=e779]:
+                - generic [ref=e782]:
+                  - checkbox "Select d.2 (2).png" [ref=e783] [cursor=pointer]
+                  - generic [ref=e784] [cursor=pointer]
+                - link "d.2 (2).png" [ref=e785] [cursor=pointer]:
+                  - /url: /KnkmhWEYZpcUS
+                  - generic [ref=e786]: "1"
+              - generic [ref=e791]:
+                - link [ref=e793] [cursor=pointer]:
+                  - /url: /KnkmhWEYZpcUS
+                  - heading "d.2 (2).png" [level=3] [ref=e794]
+                - generic [ref=e795]:
+                  - generic "Mon, 17 Aug 2026 14:39:29 GMT" [ref=e796]: 7 days ago
+                  - generic [ref=e797]:
+                    - button "Share" [ref=e798] [cursor=pointer]
+                    - button "More media options" [ref=e800] [cursor=pointer]
+            - generic [ref=e803]:
+              - generic [ref=e804]:
+                - generic [ref=e807]:
+                  - checkbox "Select D.1.png" [ref=e808] [cursor=pointer]
+                  - generic [ref=e809] [cursor=pointer]
+                - link "D.1.png" [ref=e810] [cursor=pointer]:
+                  - /url: /kE5TG60qZcW4c
+                  - generic [ref=e811]: "1"
+              - generic [ref=e816]:
+                - link [ref=e818] [cursor=pointer]:
+                  - /url: /kE5TG60qZcW4c
+                  - heading "D.1.png" [level=3] [ref=e819]
+                - generic [ref=e820]:
+                  - generic "Mon, 17 Aug 2026 14:39:29 GMT" [ref=e821]: 7 days ago
+                  - generic [ref=e822]:
+                    - button "Share" [ref=e823] [cursor=pointer]
+                    - button "More media options" [ref=e825] [cursor=pointer]
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Feedback - Show survey" [ref=e826] [cursor=pointer]:
+                - generic [ref=e830]: Feedback
+              - region:
+                - generic:
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - group:
+                            - generic:
+                              - heading: How would you rate your experience with Screencast?
+                              - generic: Select an option from 1 to 5, with 1 being Hate and 5 being Love
+                              - radiogroup:
+                                - generic:
+                                  - generic:
+                                    - radio
+                                  - generic:
+                                    - radio
+                                  - generic:
+                                    - radio
+                                  - generic:
+                                    - radio
+                                  - generic:
+                                    - radio
+                                - generic:
+                                  - generic: Hate
+                                  - generic: Love
+                            - generic:
+                              - generic:
+                                - button [disabled]: Next

@@ -1,0 +1,44 @@
+{
+  "name": "seo-playwright",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local safety foundation for headed SEO citation automation",
+  "type": "module",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run test:unit",
+    "test:unit": "npm run build && node --test .build/tests/*.test.js",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:chatgpt": "playwright test e2e/chatgpt-user-run.spec.ts --headed",
+    "test:all": "npm run test:unit && npm run test:e2e",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "probe": "npm run build && node .build/src/cli/main.js probe",
+    "probe:no-browser": "npm run build && node .build/src/cli/main.js probe --no-browser",
+    "run:chatgpt": "npm run build && node .build/src/cli/main.js run-chatgpt",
+    "register-profile": "npm run build && node .build/src/cli/main.js register-profile",
+    "login:chatgpt": "scripts\\open-chrome.cmd"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "playwright": "1.62.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.62.1",
+    "@types/node": "24.3.0",
+    "eslint": "10.9.1",
+    "prettier": "3.9.6",
+    "typescript": "5.9.2",
+    "typescript-eslint": "8.68.0"
+  }
+}

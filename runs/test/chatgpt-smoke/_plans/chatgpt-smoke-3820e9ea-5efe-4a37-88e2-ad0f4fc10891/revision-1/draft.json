@@ -1,0 +1,38 @@
+{
+  "planId": "chatgpt-smoke-3820e9ea-5efe-4a37-88e2-ad0f4fc10891",
+  "clientId": "test",
+  "workspaceId": "chatgpt-smoke",
+  "profileId": "chatgpt-dev-profile",
+  "revision": 1,
+  "createdAt": "2026-08-26T07:49:02.270Z",
+  "inputFingerprint": "0e2c83664135cba0dd8b1e5b89cc7c5a2cf2a3197b5a8adcf17529e033390bba",
+  "failurePolicy": "STOP",
+  "executions": [
+    {
+      "executionKey": "chatgpt-smoke-exec-85f5ce25-e058-4292-aafb-97a2eb1a3786",
+      "workbookFingerprint": "0e2c83664135cba0dd8b1e5b89cc7c5a2cf2a3197b5a8adcf17529e033390bba",
+      "sheet": "development-smoke",
+      "row": 1,
+      "rowId": "smoke-row-1",
+      "platform": "chatgpt",
+      "model": "GPT-5.6 Sol",
+      "mode": "Instant",
+      "exactPrompt": "What is the capital of France?",
+      "promptSha256": "115049a298532be2f181edb03f766770c0db84c22aff39003fec340deaec7545",
+      "targetHostname": "chatgpt.com",
+      "requiredStages": [
+        "READY",
+        "SUBMISSION_ARMED",
+        "SUBMITTED",
+        "ANSWER_STABLE",
+        "SOURCES_SETTLED",
+        "EXTRACTED"
+      ],
+      "outputFields": [
+        "citation"
+      ]
+    }
+  ],
+  "schemaVersion": "1",
+  "status": "DRAFT"
+}

@@ -1,0 +1,199 @@
+- main [ref=f5e9]:
+  - button "Open sidebar" [ref=f5e22] [cursor=pointer]:
+    - generic [ref=f5e23]: side_nav_expand
+  - generic [ref=f5e29]:
+    - generic: play_arrow
+    - button "Open menu for conversation actions." [ref=f5e32] [cursor=pointer]:
+      - img [ref=f5e34]: more_vert
+  - generic [ref=f5e14]:
+    - navigation "Side Navigation" [ref=f5e36]:
+      - generic [ref=f5e39]:
+        - generic [ref=f5e40]:
+          - navigation "Main actions menu" [ref=f5e41]:
+            - link "New chat" [ref=f5e45] [cursor=pointer]:
+              - /url: /app
+              - img [ref=f5e47]: gemini_chat
+            - link "Search chats" [ref=f5e52] [cursor=pointer]:
+              - /url: /search
+              - img [ref=f5e54]: search
+          - navigation "Additional actions menu" [ref=f5e56]:
+            - link "Images" [ref=f5e60] [cursor=pointer]:
+              - /url: /images
+              - img [ref=f5e62]: image_create
+            - link "Library" [ref=f5e67] [cursor=pointer]:
+              - /url: library
+              - img [ref=f5e69]: library
+        - group [ref=f5e71]:
+          - generic [ref=f5e73]:
+            - 'link "Google Account: Arushi S (arushi@webdeskinc.com)" [ref=f5e74] [cursor=pointer]':
+              - /url: https://accounts.google.com/SignOutOptions?continue=https://gemini.google.com
+            - button "Settings" [ref=f5e80] [cursor=pointer]:
+              - img [ref=f5e82]: settings
+    - generic [ref=f5e85]:
+      - generic [ref=f5e86]:
+        - heading "Conversation with Gemini" [level=1] [ref=f5e87]
+        - generic [ref=f5e90]:
+          - generic [ref=f5e94]:
+            - heading "You said Who are the best fine art printing studios in Toronto?" [level=2] [ref=f5e98]:
+              - generic [ref=f5e99]: You said
+              - paragraph [ref=f5e100]: Who are the best fine art printing studios in Toronto?
+            - generic [ref=f5e101]:
+              - button "Copy prompt" [ref=f5e103] [cursor=pointer]:
+                - img [ref=f5e105]: copy
+              - button "Edit" [ref=f5e108] [cursor=pointer]:
+                - img [ref=f5e110]: edit
+          - generic [ref=f5e115]:
+            - generic [ref=f5e118]:
+              - heading "Gemini said" [level=2] [ref=f5e119]
+              - generic [ref=f5e123]:
+                - paragraph [ref=f5e124]: Toronto has a vibrant, highly regarded fine art printing scene catering to fine artists, commercial photographers, and galleries. Selection depends on whether you require heavy-touch color calibration, high-end scanning/digitization, or specialized framing and mounting.
+                - paragraph [ref=f5e125]: Top Fine Art & Giclée Printing Studios in Toronto
+                - list [ref=f5e126]:
+                  - listitem [ref=f5e127]:
+                    - paragraph [ref=f5e128]: Colourgenics Fine Art Imaging (Lesville / East End)
+                    - list [ref=f5e129]:
+                      - listitem [ref=f5e130]:
+                        - paragraph [ref=f5e131]:
+                          - text: "Best for:"
+                          - generic [ref=f5e132]:
+                            - text: Museum-grade color matching, high-end fine art scanning, large-scale prints.
+                            - superscript [ref=f5e133]
+                          - button "View source details for citation from Colourgenics. Press Enter to open sources dialog." [ref=f5e137] [cursor=pointer]:
+                            - generic [ref=f5e138]: Colourgenics
+                      - listitem [ref=f5e140]:
+                        - paragraph [ref=f5e141]:
+                          - text: "Highlights:"
+                          - generic [ref=f5e142]:
+                            - text: In business for over 40 years, Colourgenics is one of Canada's premier visual imaging boutiques.
+                            - superscript [ref=f5e143]
+                          - generic [ref=f5e144]:
+                            - text: They house a Cruse Synchron scanner (ideal for capturing textures of oil and acrylic paintings without glare) and specialize in archival Giclée printing, mounting, and acrylic facemounting.
+                            - superscript [ref=f5e145]
+                          - button "View source details for citation from Colourgenics. Press Enter to open sources dialog." [ref=f5e149] [cursor=pointer]:
+                            - generic [ref=f5e150]: Colourgenics
+                  - listitem [ref=f5e152]:
+                    - paragraph [ref=f5e153]: Colour Systems Inc. (Downtown Toronto)
+                    - list [ref=f5e154]:
+                      - listitem [ref=f5e155]:
+                        - paragraph [ref=f5e156]:
+                          - text: "Best for:"
+                          - generic [ref=f5e157]:
+                            - text: One-on-one consultation, fine art reproduction for painters and illustrators.
+                            - superscript [ref=f5e158]
+                          - button "View source details for citation from Colour Systems Inc.. Press Enter to open sources dialog." [ref=f5e162] [cursor=pointer]:
+                            - generic [ref=f5e163]: Colour Systems Inc.
+                      - listitem [ref=f5e165]:
+                        - paragraph [ref=f5e166]:
+                          - text: "Highlights:"
+                          - generic [ref=f5e167]:
+                            - text: Extremely popular among local artists for personalized, hands-on service.
+                            - superscript [ref=f5e168]
+                          - generic [ref=f5e169]:
+                            - text: They offer 48-bit touchless digital scanning, run 12-color pigment archival printers, and carry an extensive selection of over 30 premium papers (including Hahnemühle, Canson, and Awagami Japanese papers).
+                            - superscript [ref=f5e170]
+                          - button "View source details for citation from Colour Systems Inc.. Press Enter to open sources dialog." [ref=f5e174] [cursor=pointer]:
+                            - generic [ref=f5e175]: Colour Systems Inc.
+                  - listitem [ref=f5e177]:
+                    - paragraph [ref=f5e178]: QSQ Giclée Boutique (College & Ossington / Little Italy)
+                    - list [ref=f5e179]:
+                      - listitem [ref=f5e180]:
+                        - paragraph [ref=f5e181]:
+                          - text: "Best for:"
+                          - generic [ref=f5e182]:
+                            - text: Boutique service, high-quality artist print runs, local community focus.
+                            - superscript [ref=f5e183]
+                          - button "View source details for citation from qsqinc.com. Press Enter to open sources dialog." [ref=f5e187] [cursor=pointer]:
+                            - generic [ref=f5e188]: qsqinc.com
+                      - listitem [ref=f5e190]:
+                        - paragraph [ref=f5e191]:
+                          - text: "Highlights:"
+                          - generic [ref=f5e192]:
+                            - text: A staple in Toronto’s West End since 2007. Known for high-fidelity color accuracy on canvas and fine-art paper stock, QSQ caters heavily to local painters, digital illustrators, and photographers doing limited-edition runs.
+                            - superscript [ref=f5e193]
+                          - button "View source details for citation from qsqinc.com. Press Enter to open sources dialog." [ref=f5e197] [cursor=pointer]:
+                            - generic [ref=f5e198]: qsqinc.com
+                  - listitem [ref=f5e200]:
+                    - paragraph [ref=f5e201]: Pikto (Distillery District / Online)
+                    - list [ref=f5e202]:
+                      - listitem [ref=f5e203]:
+                        - paragraph [ref=f5e204]: "Best for: High-volume photo prints, exhibition work, streamlined digital ordering."
+                      - listitem [ref=f5e205]:
+                        - paragraph [ref=f5e206]: "Highlights: Longstanding favorite for commercial photographers and fine art photographers looking for museum-grade archival photo printing, fine art albums, and sleek acrylic or dibond mounting."
+                  - listitem [ref=f5e207]:
+                    - paragraph [ref=f5e208]: Bob Carnie Printmaking & Gallery (Leslieville)
+                    - list [ref=f5e209]:
+                      - listitem [ref=f5e210]:
+                        - paragraph [ref=f5e211]: "Best for: Traditional darkroom, hybrid digital-analogue printing, platinum-palladium prints."
+                      - listitem [ref=f5e212]:
+                        - paragraph [ref=f5e213]: "Highlights: Led by master printer Bob Carnie, this shop is legendary among serious fine art photographers. They specialize in rare, traditional archival photographic techniques alongside modern silver gelatin, C-prints, and Giclée printing."
+                - paragraph [ref=f5e214]: Quick Comparison Guide
+                - generic [ref=f5e219]:
+                  - table [ref=f5e221]:
+                    - rowgroup [ref=f5e222]:
+                      - row [ref=f5e223]:
+                        - columnheader "Studio" [ref=f5e224]
+                        - columnheader "Key Specialty" [ref=f5e225]
+                        - columnheader "Best Used For" [ref=f5e226]
+                    - rowgroup [ref=f5e227]:
+                      - row [ref=f5e228]:
+                        - cell "Colourgenics" [ref=f5e229]
+                        - cell "Large-format Cruse scanning & complex mounting" [ref=f5e231]
+                        - cell "Gallery exhibitions & textured original art scans" [ref=f5e232]
+                      - row [ref=f5e233]:
+                        - cell "Colour Systems Inc." [ref=f5e234]
+                        - cell "Tailored paper selection & proofing" [ref=f5e236]
+                        - cell "Painters/illustrators needing exact color matching" [ref=f5e237]
+                      - row [ref=f5e238]:
+                        - cell "QSQ Boutique" [ref=f5e239]
+                        - cell "Accessible boutique Giclée printing" [ref=f5e241]
+                        - cell "Independent artists & limited edition runs" [ref=f5e242]
+                      - row [ref=f5e243]:
+                        - cell "Pikto" [ref=f5e244]
+                        - cell "Fine art photography, photo books & facemounting" [ref=f5e246]
+                        - cell "Photographers preparing portfolio & gallery displays" [ref=f5e247]
+                      - row [ref=f5e248]:
+                        - cell "Bob Carnie" [ref=f5e249]
+                        - cell "Master darkroom & alternative print processes" [ref=f5e251]
+                        - cell "Photographers wanting classic/rare archival processes" [ref=f5e252]
+                  - button "More options" [ref=f5e255] [cursor=pointer]:
+                    - img [ref=f5e257]: more_horiz
+                - generic [ref=f5e262]:
+                  - generic [ref=f5e263]: Where would you like to go next?
+                  - button "Ask how to prepare files for fine art printing" [ref=f5e264]:
+                    - img [ref=f5e268]: prompt_suggestion
+                  - button "Compare fine art paper types" [ref=f5e269]:
+                    - img [ref=f5e273]: prompt_suggestion
+            - generic [ref=f5e277]:
+              - button "Good response" [ref=f5e280] [cursor=pointer]:
+                - img [ref=f5e282]: thumb_up
+              - button "Bad response" [ref=f5e286] [cursor=pointer]:
+                - img [ref=f5e288]: thumb_down
+              - button "Redo" [ref=f5e293] [cursor=pointer]:
+                - img [ref=f5e295]: refresh
+              - button "Copy" [ref=f5e299] [cursor=pointer]:
+                - img [ref=f5e301]: copy
+              - button "Show more options" [ref=f5e307] [cursor=pointer]:
+                - img [ref=f5e309]: more_horiz
+      - generic [ref=f5e311]:
+        - group [ref=f5e312]:
+          - generic [ref=f5e315]:
+            - textbox "Enter a prompt for Gemini" [ref=f5e321]:
+              - text: Ask Gemini
+              - paragraph [ref=f5e322]
+              - text: encrypted
+            - button "Upload & tools" [ref=f5e328] [cursor=pointer]:
+              - img [ref=f5e330]: plus
+            - generic [ref=f5e332]:
+              - group [ref=f5e335]:
+                - button "Open mode picker, currently Flash" [ref=f5e336]:
+                  - generic [ref=f5e338]:
+                    - generic [ref=f5e339]: Flash
+                    - img [ref=f5e341]: keyboard_arrow_down
+              - button "Dictate (^⇧D)" [ref=f5e349] [cursor=pointer]:
+                - img [ref=f5e351]: mic
+        - paragraph [ref=f5e355]:
+          - text: Your webdesksolution.shop chats aren’t used to improve our models. Gemini is AI and can make mistakes.
+          - link "Your privacy & Gemini Opens in a new window" [ref=f5e356] [cursor=pointer]:
+            - /url: https://support.google.com/gemini/answer/14620100
+            - text: Your privacy & Gemini
+            - generic [ref=f5e357]: Opens in a new window
