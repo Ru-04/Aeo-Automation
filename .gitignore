@@ -6,9 +6,31 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Local sensitive browser profiles (Contains operator session cookies & tokens)
+# Generated operational data.
+#
+# Run checkpoints, audit logs, evidence screenshots of authenticated sessions,
+# written workbook copies and browser profiles are all produced by execution and
+# none of them belong in version control. Each directory is ignored by contents
+# rather than as a whole, so the tracked .gitkeep placeholders that create the
+# directories on a fresh clone keep working -- ignoring the directory itself
+# would stop git descending into it and the negation could never re-include.
+runs/*
+!runs/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+output/*
+!output/.gitkeep
+
+# Local sensitive browser profiles (contains operator session cookies & tokens)
 profiles/*
 !profiles/.gitkeep
+
+# Exclusive profile leases; never shared between machines.
+*.lease.json
+
+# Tooling debris
+.gemini-apply-patch-check*.tmp
+__pycache__/
 
 # Environment variables and logs
 .env
@@ -17,3 +39,52 @@ profiles/*
 
 # Temporary execution locks
 *.lock
+
+# Local runtime configuration: points at real profiles and folders.
+config/runtime.local.json
+
+# Client input workbooks.
+#
+# Real business data supplied by the operator, and the one category the pilot
+# and every batch since has actually run on. Ignored by contents so the tracked
+# placeholder still creates the directory on a fresh clone. `input/pilot1.xlsx`
+# was tracked before this rule existed and is untracked in the same change.
+input/*
+!input/.gitkeep
+
+# Production runtime configuration.
+#
+# The committed `.example` files are templates and carry no real value; a real
+# production configuration names a live issuer, audience and hostname and is
+# written outside version control.
+config/runtime.production.json
+config/runtime.*.local.json
+
+# Secret material, wherever it lands.
+#
+# The loader already refuses a secret file that resolves inside the repository;
+# this is the second line of defence, because the first one only runs when the
+# application starts and `git add -A` does not wait for that.
+secrets.json
+secrets.*.json
+*.secrets.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Embedded databases. Covered by runs/* and profiles/* today; stated explicitly
+# so a future directory does not silently become a place a database is tracked.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Workbooks stray at the repository root.
+#
+# Nothing should put one here; `seo test sheet.xlsx` arrived as a byte-identical
+# copy of the one under input/ and is data either way.
+/*.xlsx
+/*.xlsm
+/*.csv
