@@ -14,6 +14,7 @@ import { redactTextForAudit } from "../../security/redaction.js";
 import {
   DevelopmentLocalPrincipalResolver,
   ProductionOAuthPrincipalResolver,
+  StaticBearerPrincipalResolver,
   type PrincipalResolver,
 } from "./principal-resolver.js";
 import { JwtAccessTokenVerifier } from "./oauth/token-verifier.js";
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
     return;
   }
   const mcp = config.mcp;
-  const production = mcp.auth !== undefined;
+  const production = mcp.auth !== undefined || mcp.staticBearer !== undefined;
 
   // Fail closed on the queue. A durable configuration is the expected production
   // shape; falling back to the in-memory queue would accept jobs that no worker
@@ -126,7 +127,41 @@ async function main(): Promise<void> {
   let identityBanner: readonly string[];
   let authStore: AuthPrincipalStore | undefined;
 
-  if (production) {
+  if (mcp.staticBearer !== undefined) {
+    const bearer = mcp.staticBearer;
+    const endpoint = mcp.publicEndpoint;
+    if (endpoint === undefined) {
+      process.stderr.write(
+        "Static bearer mode requires config.mcp.publicEndpoint and config.mcp.rateLimits.\n",
+      );
+      process.exitCode = 2;
+      return;
+    }
+    principals = new StaticBearerPrincipalResolver(bearer);
+    // Every value here is configuration, not a credential. The digest is not
+    // printed either: it is not usable to authenticate, but it is still the one
+    // stored form of the secret and there is no reason to put it on a terminal.
+    identityBanner = [
+      "[mcp] identity: STATIC BEARER (one shared token, one shared principal)",
+      `[mcp] resource:  ${endpoint.resourceUri}`,
+      `[mcp] principal: ${bearer.principalId} in ${bearer.clientId}/${bearer.workspaceId}`,
+      `[mcp] scopes:    ${bearer.scopes.join(" ")}`,
+      `[mcp] token version ${String(bearer.tokenVersion)}${
+        bearer.previousTokenExpiresAt === undefined
+          ? ""
+          : `; the previous token is still accepted until ${bearer.previousTokenExpiresAt}`
+      }`,
+      "[mcp] NOTE: every holder of the token is this one principal and they are",
+      "[mcp]       indistinguishable in audit records. Use OAuth mode when that",
+      "[mcp]       stops being acceptable.",
+      "[mcp] OAuth discovery metadata is NOT advertised in this mode.",
+      `[mcp] trusted proxy: ${
+        endpoint.trustedProxy?.trustForwardedFor === true
+          ? `yes, ${String(endpoint.trustedProxy.hopCount)} hop(s) from ${String(endpoint.trustedProxy.trustedProxyAddresses.length)} named peer(s)`
+          : "no forwarded header is read"
+      }`,
+    ];
+  } else if (production) {
     // Narrowed rather than asserted: the configuration loader already refuses
     // `auth` without these, and repeating the check keeps the narrowing honest.
     const auth = mcp.auth;

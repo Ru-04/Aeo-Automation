@@ -30,6 +30,12 @@ import {
   type AuthUserCliOptions,
 } from "./auth-user-command.js";
 import {
+  executeStaticTokenCommand,
+  formatStaticTokenResult,
+  parseStaticTokenArgs,
+  type StaticTokenCliOptions,
+} from "./static-token-command.js";
+import {
   executeDeploymentPreflightCommand,
   formatPreflightReport,
   parseDeploymentPreflightArgs,
@@ -73,6 +79,11 @@ interface DeploymentPreflightCommandOptions {
   readonly options: DeploymentPreflightCliOptions;
 }
 
+interface StaticTokenCommandOptions {
+  readonly command: "static-token";
+  readonly options: StaticTokenCliOptions;
+}
+
 type CliOptions =
   | ProbeCliOptions
   | RunChatGPTCommandOptions
@@ -80,7 +91,8 @@ type CliOptions =
   | PrepareWorkbookPilotCommandOptions
   | ScreencastSmokeCommandOptions
   | AuthUserCommandOptions
-  | DeploymentPreflightCommandOptions;
+  | DeploymentPreflightCommandOptions
+  | StaticTokenCommandOptions;
 
 function parseArgs(args: readonly string[]): CliOptions {
   if (args[0] === "run-chatgpt") {
@@ -101,6 +113,9 @@ function parseArgs(args: readonly string[]): CliOptions {
   if (args[0] === "auth-user") {
     return { command: "auth-user", options: parseAuthUserArgs(args.slice(1)) };
   }
+  if (args[0] === "static-token") {
+    return { command: "static-token", options: parseStaticTokenArgs(args.slice(1)) };
+  }
   if (args[0] === "deployment-preflight") {
     return {
       command: "deployment-preflight",
@@ -109,7 +124,7 @@ function parseArgs(args: readonly string[]): CliOptions {
   }
   if (args[0] !== "probe") {
     throw new Error(
-      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N | screencast-smoke --client ID --workspace ID --image PATH [--confirm-live-screencast] | auth-user add|disable|enable|list [...] | deployment-preflight [--config PATH] [--json]",
+      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N | screencast-smoke --client ID --workspace ID --image PATH [--confirm-live-screencast] | auth-user add|disable|enable|list [...] | deployment-preflight [--config PATH] [--json] | static-token generate|rotate [--secrets-file PATH] [--overlap-minutes N]",
     );
   }
   let configPath: string | undefined;
@@ -177,6 +192,14 @@ async function main(): Promise<void> {
       process.stdout.write(`${JSON.stringify(result, null, 2)}
 `);
     else process.stdout.write(formatAuthUserResult(result));
+    return;
+  }
+
+  if (options.command === "static-token") {
+    // No --json form. The token must be seen by a human once and then pasted;
+    // a machine-readable mode invites it into a pipeline, a log or a file.
+    const result = executeStaticTokenCommand(options.options);
+    process.stdout.write(formatStaticTokenResult(result));
     return;
   }
 

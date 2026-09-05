@@ -11,7 +11,10 @@ export type IdentifierKind =
   // that every identifier crossing the API boundary is validated by one rule.
   | "workbook"
   | "job"
-  | "output";
+  | "output"
+  // The application identity a credential resolves to. It names a storage
+  // namespace like the others, so it is held to the same shape.
+  | "principal";
 
 export function assertSafeId(value: string, kind: IdentifierKind): void {
   if (!SAFE_ID.test(value)) {

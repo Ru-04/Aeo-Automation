@@ -1,4 +1,10 @@
-import type { McpOAuthConfig, McpPublicEndpointConfig, McpRateLimitConfig } from "./auth.js";
+import type {
+  McpAuthMode,
+  McpOAuthConfig,
+  McpPublicEndpointConfig,
+  McpRateLimitConfig,
+  McpStaticBearerConfig,
+} from "./auth.js";
 
 export interface RuntimeConfig {
   readonly schemaVersion: "1";
@@ -78,18 +84,20 @@ export type ScreencastPrivacyPolicy = "PUBLIC_LINK" | "ACCOUNT_ONLY";
 /**
  * MCP transport configuration.
  *
- * Two mutually exclusive identity modes live here, and the loader's job is to
+ * Three mutually exclusive identity modes live here, and the loader's job is to
  * refuse every combination that is not exactly one of them:
  *
- * - **development local** -- `developmentLocalIdentity` present, `auth` absent,
- *   loopback bind only. A fixed unauthenticated identity.
- * - **production OAuth** -- `auth` and `publicEndpoint` present,
- *   `developmentLocalIdentity` absent. Any bind address.
+ * - **development local** -- `developmentLocalIdentity` present, loopback bind
+ *   only. A fixed unauthenticated identity.
+ * - **static bearer** -- `staticBearer` and `publicEndpoint` present. One
+ *   server-generated token, one shared Principal, no identity provider.
+ * - **OAuth** -- `auth` and `publicEndpoint` present. Per-user identities
+ *   validated against an external authorization server.
  *
- * Both present is a contradiction and is refused; neither present is refused;
- * and a development identity on a non-loopback host is refused, because the one
- * combination that must never exist -- a fixed unauthenticated identity
- * reachable from the network -- is otherwise a single typo away.
+ * More than one present is a contradiction and is refused; none present is
+ * refused; and a development identity on a non-loopback host is refused,
+ * because the one combination that must never exist -- a fixed unauthenticated
+ * identity reachable from the network -- is otherwise a single typo away.
  */
 export interface McpRuntimeConfig {
   /** Must be a loopback address while `developmentLocalIdentity` is present. */
@@ -108,10 +116,19 @@ export interface McpRuntimeConfig {
   /**
    * Production OAuth resource-server configuration.
    *
-   * Present means every request must carry a validated bearer token. Absent
-   * means the server can only run in development local mode.
+   * Present means every request must carry a validated JWT issued by the
+   * configured authorization server. Mutually exclusive with `staticBearer`.
    */
   readonly auth?: McpOAuthConfig;
+  /**
+   * Production shared-secret configuration.
+   *
+   * Present means every request must carry the one configured bearer token, and
+   * every authenticated request resolves the same Principal. Mutually exclusive
+   * with `auth`: a configuration carrying both does not say which the operator
+   * meant, and one of the two readings is always weaker than intended.
+   */
+  readonly staticBearer?: McpStaticBearerConfig;
   /** Canonical public identity and trusted-proxy behaviour. Required with `auth`. */
   readonly publicEndpoint?: McpPublicEndpointConfig;
   /** Production rate and resource ceilings. Required with `auth`. */
@@ -149,9 +166,21 @@ export interface DevelopmentLocalIdentity {
   readonly scopes: readonly string[];
 }
 
-/** True when this configuration describes a production OAuth deployment. */
+/**
+ * The authentication mode a validated configuration selects.
+ *
+ * Total by construction: the loader has already refused every configuration
+ * that selects none or more than one, so this never has to guess.
+ */
+export function mcpAuthMode(mcp: McpRuntimeConfig): McpAuthMode {
+  if (mcp.auth !== undefined) return "OAUTH";
+  if (mcp.staticBearer !== undefined) return "STATIC_BEARER";
+  return "DEVELOPMENT_LOCAL";
+}
+
+/** True when this configuration describes a production deployment of either kind. */
 export function isProductionAuthConfig(mcp: McpRuntimeConfig): boolean {
-  return mcp.auth !== undefined;
+  return mcp.auth !== undefined || mcp.staticBearer !== undefined;
 }
 
 export class ConfigurationError extends Error {

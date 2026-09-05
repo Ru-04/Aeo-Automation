@@ -1,5 +1,14 @@
 # Authentication decision record — Phase 5A
 
+> **AMENDED 2026-09-05.** A third mode, `STATIC_BEARER`, was added for a private
+> trusted deployment that does not need per-user identities. **Nothing in this
+> record was removed or weakened** — the OAuth resource server below is intact
+> and is the path for Claude.ai multi-user access. See `docs/AUTH_MODES.md`, and
+> note in particular the client-compatibility finding: Claude Code supports a
+> static `Authorization` header outright, while Claude.ai's request-header
+> mechanism is in a gated beta and must be verified in the account before it is
+> relied on.
+
 **Status:** proposed, implemented as described below, pending operator decisions in §12.
 **Written:** 2026-09-04 · **Applies to:** the remote MCP transport in `src/transport/mcp/`
 **Supersedes:** the `DevelopmentLocalPrincipalResolver` note in `HANDOFF.md` §34 item 1.

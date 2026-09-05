@@ -27,6 +27,14 @@ export const MCP_SERVER_NAME = "seo-automation";
 export const MCP_SERVER_VERSION = "0.1.0";
 
 /**
+ * Protection space named in a static-bearer challenge.
+ *
+ * A fixed, non-descriptive label. It identifies what the caller failed to reach
+ * and says nothing about the credential that would have worked.
+ */
+export const MCP_REALM = "SEO Automation MCP";
+
+/**
  * Query parameters that are refused outright when present.
  *
  * The MCP specification: "Access tokens **MUST NOT** be included in the URI
@@ -140,52 +148,86 @@ export function createMcpServer(options: McpServerOptions, principal?: Principal
  */
 export async function startMcpServer(options: McpServerOptions): Promise<RunningMcpServer> {
   const { config } = options;
-  const production = config.auth !== undefined;
+  const mode = options.principals.mode;
+  const authenticated = mode === "PRODUCTION_OAUTH" || mode === "STATIC_BEARER";
 
-  if (options.principals.mode === "DEVELOPMENT_LOCAL") {
+  if (mode === "DEVELOPMENT_LOCAL") {
     if (!isLoopbackHost(config.host)) {
       throw new Error(
         "Refusing to bind: the development local identity is unauthenticated and must never listen on a non-loopback interface",
       );
     }
-    if (production) {
+    if (config.auth !== undefined || config.staticBearer !== undefined) {
       throw new Error(
-        "Refusing to bind: the development local identity cannot serve a configuration that also carries production OAuth settings",
+        "Refusing to bind: the development local identity cannot serve a configuration that also carries production authentication settings",
       );
     }
   }
-  if (options.principals.mode === "PRODUCTION_OAUTH") {
-    if (!production || config.publicEndpoint === undefined || config.rateLimits === undefined) {
+  if (mode === "PRODUCTION_OAUTH") {
+    if (
+      config.auth === undefined ||
+      config.publicEndpoint === undefined ||
+      config.rateLimits === undefined
+    ) {
       throw new Error(
         "Refusing to bind: production OAuth identity requires config.mcp.auth, config.mcp.publicEndpoint and config.mcp.rateLimits",
       );
     }
-    if (config.developmentLocalIdentity !== undefined) {
+  }
+  if (mode === "STATIC_BEARER") {
+    if (
+      config.staticBearer === undefined ||
+      config.publicEndpoint === undefined ||
+      config.rateLimits === undefined
+    ) {
       throw new Error(
-        "Refusing to bind: config.mcp.developmentLocalIdentity is present alongside production authentication",
+        "Refusing to bind: static bearer identity requires config.mcp.staticBearer, config.mcp.publicEndpoint and config.mcp.rateLimits",
+      );
+    }
+    if (config.auth !== undefined) {
+      throw new Error(
+        "Refusing to bind: config.mcp.auth is present alongside config.mcp.staticBearer. The two are mutually exclusive and one of the readings is always weaker than intended.",
       );
     }
   }
-  // A non-loopback bind is only ever reached through production authentication.
-  // Stated as its own refusal rather than inferred from the two above, because
-  // this is the exact condition that must never hold.
-  if (!isLoopbackHost(config.host) && options.principals.mode !== "PRODUCTION_OAUTH") {
+  if (authenticated && config.developmentLocalIdentity !== undefined) {
     throw new Error(
-      "Refusing to bind: a non-loopback interface may only be served with production OAuth token validation configured",
+      "Refusing to bind: config.mcp.developmentLocalIdentity is present alongside production authentication",
+    );
+  }
+  // A non-loopback bind is only ever reached through an authenticated mode.
+  // Stated as its own refusal rather than inferred from the branches above,
+  // because this is the exact condition that must never hold.
+  if (!isLoopbackHost(config.host) && !authenticated) {
+    throw new Error(
+      "Refusing to bind: a non-loopback interface may only be served with production token validation configured, either config.mcp.auth or config.mcp.staticBearer",
     );
   }
 
   const endpoint = config.publicEndpoint;
   const limits = config.rateLimits;
   const limiter = limits === undefined ? undefined : new RateLimiter(limits);
+  // OAuth discovery is advertised only in OAuth mode.
+  //
+  // A static-bearer deployment has no authorization server to point a client at,
+  // so publishing Protected Resource Metadata would name one that does not
+  // exist and send a client into a flow that cannot complete. The well-known
+  // paths simply do not resolve in that mode.
   const metadata =
-    config.auth === undefined || endpoint === undefined
-      ? undefined
-      : buildProtectedResourceMetadata(config.auth, endpoint);
+    mode === "PRODUCTION_OAUTH" && config.auth !== undefined && endpoint !== undefined
+      ? buildProtectedResourceMetadata(config.auth, endpoint)
+      : undefined;
   const metadataPaths =
-    endpoint === undefined ? [] : protectedResourceMetadataPaths(endpoint.resourceUri);
+    metadata === undefined || endpoint === undefined
+      ? []
+      : protectedResourceMetadataPaths(endpoint.resourceUri);
   const metadataUrl =
-    endpoint === undefined ? "" : protectedResourceMetadataUrl(endpoint.resourceUri);
+    metadata === undefined || endpoint === undefined
+      ? ""
+      : protectedResourceMetadataUrl(endpoint.resourceUri);
+  // Names the protection space without describing how it is protected. Used
+  // only where there is no metadata document to point a client at.
+  const challengeRealm = mode === "STATIC_BEARER" ? MCP_REALM : undefined;
 
   // Stateless Streamable HTTP: one McpServer and one transport per request.
   //
@@ -281,7 +323,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
     /* ----------------------------- authentication ---------------------------- */
 
     let principal: Principal | undefined;
-    if (options.principals.mode === "PRODUCTION_OAUTH") {
+    if (authenticated) {
       if (limiter !== undefined && !limiter.admitUnauthenticated().allowed) {
         log("RATE_LIMITED", "UNAUTHENTICATED");
         respondJson(response, 429, { category: "TEMPORARILY_UNAVAILABLE", message: "Slow down" });
@@ -298,7 +340,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
             : new AuthorizationError("INVALID_TOKEN", "The access token is not valid");
         const status = authorizationHttpStatus(failure.reason);
         log(status === 403 ? "FORBIDDEN" : "UNAUTHORIZED", failure.reason);
-        respondChallenge(response, status, failure, metadataUrl, correlationId);
+        respondChallenge(response, status, failure, metadataUrl, correlationId, challengeRealm);
         return;
       }
 
@@ -379,6 +421,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
           new AuthorizationError("INSUFFICIENT_SCOPE", "Insufficient scope", missing),
           metadataUrl,
           correlationId,
+          challengeRealm,
         );
         return;
       }
@@ -502,14 +545,19 @@ function respondChallenge(
   failure: AuthorizationError,
   resourceMetadataUrl: string,
   correlationId: string,
+  realm?: string,
 ): void {
   const headers: Record<string, string> = {};
-  // Only meaningful when a canonical identity is configured; a development
-  // server has no metadata document to point at.
-  if (resourceMetadataUrl !== "") {
+  // A challenge is always emitted by an authenticated mode. In OAuth mode it
+  // carries `resource_metadata`, which is how a client discovers where to
+  // authenticate; in static-bearer mode there is no authorization server to
+  // name, so it carries a realm and nothing else. Neither form describes the
+  // credential, and no form of it can reveal the token.
+  if (resourceMetadataUrl !== "" || realm !== undefined) {
     headers["www-authenticate"] = buildWwwAuthenticate({
       reason: failure.reason,
-      resourceMetadataUrl,
+      ...(resourceMetadataUrl === "" ? {} : { resourceMetadataUrl }),
+      ...(realm === undefined ? {} : { realm }),
       ...(failure.requiredScopes.length > 0 ? { scopes: failure.requiredScopes } : {}),
     });
   }

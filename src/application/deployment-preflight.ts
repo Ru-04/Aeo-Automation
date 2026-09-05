@@ -2,9 +2,9 @@ import { accessSync, constants, existsSync, readFileSync, rmSync, writeFileSync 
 import { dirname, join } from "node:path";
 
 import { isLoopbackHost } from "../config/runtime-config.js";
-import type { AuthPrincipalMapping } from "../domain/auth.js";
+import type { AuthPrincipalMapping, McpAuthMode, McpStaticBearerConfig } from "../domain/auth.js";
 import { isPrincipalScope, PRINCIPAL_SCOPES } from "../domain/principal.js";
-import type { RuntimeConfig } from "../domain/runtime-config.js";
+import { mcpAuthMode, type RuntimeConfig } from "../domain/runtime-config.js";
 import { resolveClientWorkspaceStorage } from "../persistence/storage-layout.js";
 import {
   openQueueDatabase,
@@ -145,7 +145,9 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
   }
 
   const auth = mcp.auth;
+  const bearer = mcp.staticBearer;
   const endpoint = mcp.publicEndpoint;
+  const mode = mcpAuthMode(mcp);
 
   checks.push(
     check(
@@ -159,20 +161,35 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
   );
 
   checks.push(
-    auth === undefined
-      ? check(
-          "production-auth",
-          "Production OAuth configuration",
-          "NO_GO",
-          "config.mcp.auth is absent. Production operation requires issuer, JWKS, audience and algorithm configuration; there is no default and no fallback identity.",
-        )
-      : check(
-          "production-auth",
-          "Production OAuth configuration",
-          "GO",
-          `issuer configured, JWKS configured, audience configured, algorithms ${auth.allowedAlgorithms.join("/")} (asymmetric only), clock tolerance ${String(auth.clockToleranceSeconds)}s`,
-        ),
+    check(
+      "auth-mode",
+      "Authentication mode",
+      mode === "DEVELOPMENT_LOCAL" ? "NO_GO" : "GO",
+      modeDetail(mode),
+    ),
   );
+
+  if (auth !== undefined) {
+    checks.push(
+      check(
+        "production-auth",
+        "Production authentication configuration",
+        "GO",
+        `OAuth: issuer configured, JWKS configured, audience configured, algorithms ${auth.allowedAlgorithms.join("/")} (asymmetric only), clock tolerance ${String(auth.clockToleranceSeconds)}s`,
+      ),
+    );
+  } else if (bearer !== undefined) {
+    checks.push(staticBearerChecks(bearer));
+  } else {
+    checks.push(
+      check(
+        "production-auth",
+        "Production authentication configuration",
+        "NO_GO",
+        "neither config.mcp.auth nor config.mcp.staticBearer is present. Production operation requires one of them; there is no default and no fallback identity.",
+      ),
+    );
+  }
 
   /* ------------------------------- discovery ------------------------------- */
 
@@ -199,7 +216,9 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
         "oauth-discovery",
         "OAuth discovery surface",
         "GO",
-        `protected resource metadata at ${protectedResourceMetadataPaths(endpoint.resourceUri).join(" and ")}; WWW-Authenticate advertises ${protectedResourceMetadataUrl(endpoint.resourceUri)}`,
+        mode === "OAUTH"
+          ? `protected resource metadata at ${protectedResourceMetadataPaths(endpoint.resourceUri).join(" and ")}; WWW-Authenticate advertises ${protectedResourceMetadataUrl(endpoint.resourceUri)}`
+          : "not advertised, correctly: static bearer mode has no authorization server to point a client at, so the well-known paths do not resolve and the challenge carries a realm instead",
       ),
     );
     checks.push(
@@ -221,12 +240,12 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
     check(
       "bind-address",
       "Bind address",
-      loopback || auth !== undefined ? "GO" : "NO_GO",
+      loopback || auth !== undefined || bearer !== undefined ? "GO" : "NO_GO",
       loopback
         ? `${mcp.host}:${String(mcp.port)} -- loopback; a reverse proxy or tunnel must terminate TLS in front`
-        : auth === undefined
+        : auth === undefined && bearer === undefined
           ? `${mcp.host}:${String(mcp.port)} is not loopback and no production authentication is configured`
-          : `${mcp.host}:${String(mcp.port)} with production token validation configured`,
+          : `${mcp.host}:${String(mcp.port)} with production token validation configured (${mode})`,
     ),
   );
   checks.push(
@@ -246,7 +265,7 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
       ? check(
           "rate-limits",
           "Request, rate and queue ceilings",
-          auth === undefined ? "ADVISORY" : "NO_GO",
+          auth === undefined && bearer === undefined ? "ADVISORY" : "NO_GO",
           "config.mcp.rateLimits is absent. A public endpoint without ceilings is unbounded.",
         )
       : check(
@@ -283,7 +302,21 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
   /* ------------------------------- mappings -------------------------------- */
 
   const mappings = readMappings(config);
-  checks.push(authorizationMappings(config, mappings, auth?.issuer));
+  // Per-user mappings are an OAuth concept. In static bearer mode the single
+  // Principal is configuration, so requiring a mapping row would be requiring
+  // something the mode does not have.
+  if (mode === "OAUTH") {
+    checks.push(authorizationMappings(config, mappings, auth?.issuer));
+  } else if (bearer !== undefined) {
+    checks.push(
+      check(
+        "authorization-mappings",
+        "User and workspace mappings",
+        "GO",
+        `not applicable in static bearer mode: one shared principal (${bearer.principalId} in ${bearer.clientId}/${bearer.workspaceId}) is configured directly. All token holders are indistinguishable in audit records.`,
+      ),
+    );
+  }
 
   /* -------------------------------- worker --------------------------------- */
 
@@ -300,7 +333,11 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
 
   /* ------------------------------- profiles -------------------------------- */
 
-  checks.push(...profileChecks(config, authorizedTenants(mappings)));
+  const tenants =
+    bearer === undefined
+      ? authorizedTenants(mappings)
+      : [{ clientId: bearer.clientId, workspaceId: bearer.workspaceId }];
+  checks.push(...profileChecks(config, tenants));
 
   /* ------------------------------- screencast ------------------------------ */
 
@@ -317,6 +354,39 @@ export function runDeploymentPreflight(options: DeploymentPreflightOptions): Pre
   );
 
   return finalize(checks, options.now);
+}
+
+function modeDetail(mode: McpAuthMode): string {
+  switch (mode) {
+    case "OAUTH":
+      return "OAUTH -- per-user identities validated against an external authorization server";
+    case "STATIC_BEARER":
+      return "STATIC_BEARER -- one shared server-generated token resolving one shared principal";
+    case "DEVELOPMENT_LOCAL":
+      return "DEVELOPMENT_LOCAL -- a fixed unauthenticated identity. Never deployable.";
+  }
+}
+
+/**
+ * Static-bearer configuration, reported without disclosing the digest.
+ *
+ * The digest cannot be used to authenticate, but it is the one stored form of
+ * the secret and a preflight report is pasted into tickets. Its presence and
+ * shape are what matter here.
+ */
+function staticBearerChecks(bearer: McpStaticBearerConfig): PreflightCheck {
+  const overlap =
+    bearer.previousTokenExpiresAt === undefined
+      ? "no rotation overlap; a rotation invalidates the retired token at once"
+      : Date.parse(bearer.previousTokenExpiresAt) > Date.now()
+        ? `a rotation overlap is OPEN until ${bearer.previousTokenExpiresAt}: the retired token still authenticates until then`
+        : `a rotation overlap is configured but expired at ${bearer.previousTokenExpiresAt}; the retired token is already refused`;
+  return check(
+    "production-auth",
+    "Production authentication configuration",
+    "GO",
+    `STATIC_BEARER: a SHA-256 token digest is configured (the raw token is not stored anywhere and cannot be recovered), token version ${String(bearer.tokenVersion)}; ${overlap}`,
+  );
 }
 
 function finalize(checks: readonly PreflightCheck[], now?: () => Date): PreflightReport {

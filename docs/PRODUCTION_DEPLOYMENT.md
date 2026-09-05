@@ -1,5 +1,11 @@
 # Production deployment readiness
 
+> **AMENDED 2026-09-05.** Authentication now has three modes. This document
+> describes the `OAUTH` mode throughout; `STATIC_BEARER` is documented in
+> `docs/AUTH_MODES.md` and shares everything below except identity, discovery
+> and provisioning. Sections 9-14 (rate limits, public binding, proxy model,
+> preflight, Windows startup, secrets) apply unchanged to both.
+
 **Status:** Phase 5A complete. **Nothing is deployed.** No public endpoint, DNS
 record, tunnel, cloud resource or external account was created.
 **Written:** 2026-09-04 · **Companion:** `docs/AUTH_DECISION_RECORD.md`

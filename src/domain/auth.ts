@@ -60,6 +60,67 @@ export interface McpOAuthConfig {
 }
 
 /**
+ * Shared-secret production configuration for a private, trusted deployment.
+ *
+ * One strong server-generated token authenticates one shared Principal. There is
+ * no login page, no identity provider and no per-user identity: every holder of
+ * the token is the same principal, which is a deliberate simplification for a
+ * deployment with a handful of trusted operators and is documented as such.
+ *
+ * **The raw token never appears here.** Only its SHA-256 digest does, and the
+ * digest itself arrives through the protected-secret mechanism rather than
+ * living in a committed file. There is intentionally no field a raw token could
+ * occupy, so a configuration that carried one would fail to validate rather than
+ * quietly work.
+ */
+export interface McpStaticBearerConfig {
+  /**
+   * Lowercase hex SHA-256 of the accepted token.
+   *
+   * A digest rather than the token because this value is read by a running
+   * process, written to a file and quoted in a preflight: every one of those is
+   * a place a raw token would eventually be seen. A digest is useless to an
+   * attacker who obtains it, since presenting it does not authenticate.
+   */
+  readonly tokenDigest: string;
+  /**
+   * Monotonic rotation identifier.
+   *
+   * Recorded in the audit trail so a run can be attributed to the token
+   * generation in force at the time. It is not a secret and is safe to log.
+   */
+  readonly tokenVersion: number;
+  /**
+   * The digest of the token being retired, during a bounded rotation overlap.
+   *
+   * Absent means a rotation invalidates the old token immediately, which is the
+   * default and the safe reading. An overlap exists only when the operator asks
+   * for one, and it always expires.
+   */
+  readonly previousTokenDigest?: string;
+  /**
+   * When the previous token stops being accepted. Required with a previous
+   * digest: an overlap without an end is not an overlap, it is two live tokens.
+   */
+  readonly previousTokenExpiresAt?: string;
+  /** The one Principal every authenticated request resolves to. */
+  readonly principalId: string;
+  readonly clientId: string;
+  readonly workspaceId: string;
+  readonly scopes: readonly PrincipalScope[];
+}
+
+/**
+ * The authentication mode a configuration selects.
+ *
+ * Exactly one is ever active. The loader refuses a configuration that selects
+ * none or more than one, because the safe reading and the dangerous reading of
+ * an ambiguous configuration are equally available and choosing between them
+ * would be a guess.
+ */
+export type McpAuthMode = "DEVELOPMENT_LOCAL" | "STATIC_BEARER" | "OAUTH";
+
+/**
  * How the process is reached from outside, stated rather than inferred.
  *
  * The canonical public resource URI and the bind address are separate values on

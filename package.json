@@ -36,6 +36,8 @@
     "auth:user:disable": "npm run build && node .build/src/cli/main.js auth-user disable",
     "auth:user:enable": "npm run build && node .build/src/cli/main.js auth-user enable",
     "auth:user:list": "npm run build && node .build/src/cli/main.js auth-user list",
+    "token:generate": "npm run build && node .build/src/cli/main.js static-token generate",
+    "token:rotate": "npm run build && node .build/src/cli/main.js static-token rotate",
     "deploy:preflight": "npm run build && node .build/src/cli/main.js deployment-preflight",
     "mcp:build": "tsc -p tsconfig.json",
     "mcp:start": "node .build/src/transport/mcp/main.js",

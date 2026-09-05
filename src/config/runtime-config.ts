@@ -15,9 +15,11 @@ import type {
   McpOAuthConfig,
   McpPublicEndpointConfig,
   McpRateLimitConfig,
+  McpStaticBearerConfig,
   McpTrustedProxyConfig,
 } from "../domain/auth.js";
-import { PRINCIPAL_SCOPES } from "../domain/principal.js";
+import { PRINCIPAL_SCOPES, type PrincipalScope } from "../domain/principal.js";
+import { assertSafeId } from "../domain/identifiers.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -494,6 +496,117 @@ export function validateRateLimitConfig(value: unknown): McpRateLimitConfig {
   };
 }
 
+/** Lowercase hex SHA-256. Anything else is not a digest this build produced. */
+const SHA256_HEX = /^[0-9a-f]{64}$/u;
+
+/**
+ * Validates the shared-secret production section.
+ *
+ * There is deliberately no field a raw token could occupy. The only accepted
+ * form is a SHA-256 digest, so a configuration that tried to carry a token would
+ * fail validation rather than quietly working -- which is a stronger guarantee
+ * than a rule saying not to.
+ */
+export function validateStaticBearerConfig(value: unknown): McpStaticBearerConfig {
+  const root = object(value, "config.mcp.staticBearer");
+  rejectUnknownKeys(
+    root,
+    [
+      "tokenDigest",
+      "tokenVersion",
+      "previousTokenDigest",
+      "previousTokenExpiresAt",
+      "principalId",
+      "clientId",
+      "workspaceId",
+      "scopes",
+    ],
+    "config.mcp.staticBearer",
+  );
+
+  const tokenDigest = string(root.tokenDigest, "config.mcp.staticBearer.tokenDigest")
+    .trim()
+    .toLowerCase();
+  if (!SHA256_HEX.test(tokenDigest)) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.tokenDigest must be a 64-character lowercase hex SHA-256 digest. A raw token is never accepted here: generate one with `npm run token:generate`, which stores only the digest.",
+    );
+  }
+
+  const previousTokenDigest =
+    root.previousTokenDigest === undefined
+      ? undefined
+      : string(root.previousTokenDigest, "config.mcp.staticBearer.previousTokenDigest")
+          .trim()
+          .toLowerCase();
+  if (previousTokenDigest !== undefined && !SHA256_HEX.test(previousTokenDigest)) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.previousTokenDigest must be a 64-character lowercase hex SHA-256 digest",
+    );
+  }
+  if (previousTokenDigest !== undefined && previousTokenDigest === tokenDigest) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.previousTokenDigest is the same as tokenDigest, so no rotation has occurred and the overlap window grants nothing",
+    );
+  }
+
+  const previousTokenExpiresAt =
+    root.previousTokenExpiresAt === undefined
+      ? undefined
+      : string(root.previousTokenExpiresAt, "config.mcp.staticBearer.previousTokenExpiresAt");
+  // An overlap without an end is not an overlap, it is two live tokens. The
+  // expiry is therefore required with the digest and refused without it.
+  if (previousTokenDigest !== undefined && previousTokenExpiresAt === undefined) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.previousTokenExpiresAt is required with previousTokenDigest. A rotation overlap must be bounded; without an end the retired token stays valid forever.",
+    );
+  }
+  if (previousTokenDigest === undefined && previousTokenExpiresAt !== undefined) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.previousTokenExpiresAt has no meaning without previousTokenDigest",
+    );
+  }
+  if (previousTokenExpiresAt !== undefined && Number.isNaN(Date.parse(previousTokenExpiresAt))) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.previousTokenExpiresAt must be an ISO 8601 timestamp",
+    );
+  }
+
+  const scopes = stringArray(root.scopes, "config.mcp.staticBearer.scopes");
+  if (scopes.length === 0) {
+    throw new ConfigurationError(
+      "config.mcp.staticBearer.scopes must not be empty; a token that authorizes nothing is better expressed by not deploying one",
+    );
+  }
+  for (const scope of scopes) {
+    if (!APPROVED_SCOPES.includes(scope)) {
+      throw new ConfigurationError(
+        `config.mcp.staticBearer.scopes contains an unknown scope: ${scope}`,
+      );
+    }
+  }
+
+  const principalId = string(root.principalId, "config.mcp.staticBearer.principalId");
+  const clientId = string(root.clientId, "config.mcp.staticBearer.clientId");
+  const workspaceId = string(root.workspaceId, "config.mcp.staticBearer.workspaceId");
+  // These become directory names under the storage root, so they are held to the
+  // same shape as every other identifier that addresses storage.
+  assertSafeId(principalId, "principal");
+  assertSafeId(clientId, "client");
+  assertSafeId(workspaceId, "workspace");
+
+  return {
+    tokenDigest,
+    tokenVersion: integer(root.tokenVersion, "config.mcp.staticBearer.tokenVersion", 1),
+    ...(previousTokenDigest === undefined ? {} : { previousTokenDigest }),
+    ...(previousTokenExpiresAt === undefined ? {} : { previousTokenExpiresAt }),
+    principalId,
+    clientId,
+    workspaceId,
+    scopes: Object.freeze(scopes as PrincipalScope[]),
+  };
+}
+
 /**
  * Validates the MCP transport section and the identity mode it selects.
  *
@@ -521,6 +634,7 @@ export function validateMcpConfig(value: unknown, endpointPath = "/mcp"): McpRun
       "maximumResponseBytes",
       "developmentLocalIdentity",
       "auth",
+      "staticBearer",
       "publicEndpoint",
       "rateLimits",
     ],
@@ -535,15 +649,25 @@ export function validateMcpConfig(value: unknown, endpointPath = "/mcp"): McpRun
       ? undefined
       : validateDevelopmentIdentity(root.developmentLocalIdentity);
   const auth = root.auth === undefined ? undefined : validateOAuthConfig(root.auth);
+  const staticBearer =
+    root.staticBearer === undefined ? undefined : validateStaticBearerConfig(root.staticBearer);
 
-  if (developmentLocalIdentity !== undefined && auth !== undefined) {
+  // Exactly one identity mode. Counting them rather than testing pairs, so that
+  // adding a fourth mode later cannot quietly leave a combination unchecked.
+  const selected = [
+    developmentLocalIdentity === undefined ? undefined : "developmentLocalIdentity",
+    staticBearer === undefined ? undefined : "staticBearer",
+    auth === undefined ? undefined : "auth",
+  ].filter((name): name is string => name !== undefined);
+
+  if (selected.length > 1) {
     throw new ConfigurationError(
-      "config.mcp.developmentLocalIdentity and config.mcp.auth are mutually exclusive. One is an unauthenticated fixed identity and the other is OAuth token validation; a configuration carrying both does not say which the operator meant, so it is refused rather than resolved.",
+      `config.mcp selects more than one identity mode (${selected.join(", ")}). They are mutually exclusive: one is a fixed unauthenticated identity, one is a shared static token and one is per-user OAuth. A configuration carrying several does not say which the operator meant, and one of the readings is always weaker than intended, so it is refused rather than resolved.`,
     );
   }
-  if (developmentLocalIdentity === undefined && auth === undefined) {
+  if (selected.length === 0) {
     throw new ConfigurationError(
-      "config.mcp requires exactly one identity mode: developmentLocalIdentity for loopback development, or auth for production OAuth. Neither is present, and there is no safe default identity.",
+      "config.mcp requires exactly one identity mode: developmentLocalIdentity for loopback development, staticBearer for a shared production token, or auth for per-user OAuth. None is present, and there is no safe default identity.",
     );
   }
   if (developmentLocalIdentity !== undefined && !isLoopbackHost(host)) {
@@ -559,19 +683,24 @@ export function validateMcpConfig(value: unknown, endpointPath = "/mcp"): McpRun
   const rateLimits =
     root.rateLimits === undefined ? undefined : validateRateLimitConfig(root.rateLimits);
 
-  if (auth !== undefined && publicEndpoint === undefined) {
+  // Both production modes need the same two things, and for the same reasons:
+  // a canonical identity that no request header can move, and ceilings, because
+  // a public endpoint without them is unbounded.
+  const productionMode = auth ?? staticBearer;
+  const productionModeName = auth === undefined ? "config.mcp.staticBearer" : "config.mcp.auth";
+  if (productionMode !== undefined && publicEndpoint === undefined) {
     throw new ConfigurationError(
-      "config.mcp.publicEndpoint is required with config.mcp.auth: the canonical public resource URI is what the metadata document, the WWW-Authenticate challenge and the audience check are all derived from, and it must never be inferred from a request header",
+      `config.mcp.publicEndpoint is required with ${productionModeName}: the canonical public resource URI is what the challenge, the host allowlist and (under OAuth) the metadata document and audience check are derived from, and it must never be inferred from a request header`,
     );
   }
-  if (auth !== undefined && rateLimits === undefined) {
+  if (productionMode !== undefined && rateLimits === undefined) {
     throw new ConfigurationError(
-      "config.mcp.rateLimits is required with config.mcp.auth: a production endpoint without request, rate and queue ceilings is unbounded",
+      `config.mcp.rateLimits is required with ${productionModeName}: a production endpoint without request, rate and queue ceilings is unbounded`,
     );
   }
-  if (auth === undefined && publicEndpoint !== undefined) {
+  if (productionMode === undefined && publicEndpoint !== undefined) {
     throw new ConfigurationError(
-      "config.mcp.publicEndpoint requires config.mcp.auth; publishing a canonical public identity for an unauthenticated server would advertise an endpoint that cannot protect itself",
+      "config.mcp.publicEndpoint requires config.mcp.auth or config.mcp.staticBearer; publishing a canonical public identity for an unauthenticated server would advertise an endpoint that cannot protect itself",
     );
   }
   // The audience must name this resource. A token minted for some other audience
@@ -598,6 +727,7 @@ export function validateMcpConfig(value: unknown, endpointPath = "/mcp"): McpRun
     ),
     ...(developmentLocalIdentity === undefined ? {} : { developmentLocalIdentity }),
     ...(auth === undefined ? {} : { auth }),
+    ...(staticBearer === undefined ? {} : { staticBearer }),
     ...(publicEndpoint === undefined ? {} : { publicEndpoint }),
     ...(rateLimits === undefined ? {} : { rateLimits }),
   };

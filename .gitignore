@@ -54,11 +54,12 @@ input/*
 
 # Production runtime configuration.
 #
-# The committed `.example` files are templates and carry no real value; a real
-# production configuration names a live issuer, audience and hostname and is
-# written outside version control.
-config/runtime.production.json
-config/runtime.*.local.json
+# Every runtime config is ignored EXCEPT the `.example` templates. Stated as a
+# rule rather than a list because the list was already wrong once: a
+# `runtime.static-bearer.json` written beside the example would have been
+# committed, and it names a live hostname and points at a token digest.
+config/runtime.*.json
+!config/*.example.json
 
 # Secret material, wherever it lands.
 #
