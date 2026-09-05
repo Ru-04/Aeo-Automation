@@ -4,7 +4,7 @@
 `HANDOFF-2026-08-27.md`, which was deleted on 2026-09-03; that document's content
 is Part III below, unchanged in substance.
 
-**Last work session:** 2026-09-04 · **Document verified:** 2026-09-04
+**Last work session:** 2026-09-05 · **Document verified:** 2026-09-05
 
 ---
 
@@ -15,7 +15,8 @@ is Part III below, unchanged in substance.
 | **I** | Current state — what works, what is verified, what is outstanding | unnumbered |
 | **II** | The manual pilot of 2026-08-24 — platform recipes and the original blockers | **sections 1–10** |
 | **III** | Local production implementation, 2026-08-27 → 2026-08-31 | sections 11–28 |
-| **IV** | Remote MCP application, 2026-09-03 → 2026-09-04 | sections 29–34 |
+| **IV** | Remote MCP application, 2026-09-03 → 2026-09-04 | sections 29–35 |
+| **V** | Deployment, 2026-09-05 → — source control, static bearer, local bring-up | sections 36–38 |
 
 > **Part II's numbering is load-bearing and must not be renumbered.** Source and
 > test comments in `src/`, `tests/` and `e2e/` cite it by number:
@@ -51,12 +52,23 @@ pilot) that no remote caller can bypass.
 
 **One thing blocks deployment**: the Screencast privacy mismatch in §31.
 
-**Phase 5A is complete (§35).** Production OAuth resource-server authentication,
-authorization mapping, per-tool scopes, rate and queue ceilings, secrets, a
-deployment preflight and prepared Windows startup definitions all exist. **Nothing
-is deployed**: no public endpoint, tunnel, DNS record, cloud resource or external
-account was created. Phase 5B is blocked on five operator decisions in
-`docs/AUTH_DECISION_RECORD.md` §12.
+**Phase 5A is complete and approved (§35).** Production OAuth resource-server
+authentication, authorization mapping, per-tool scopes, rate and queue ceilings,
+secrets, a deployment preflight and prepared Windows startup definitions all
+exist.
+
+**Phase 5B is in progress and deliberately paused (§38).** The operator chose to
+defer per-user OAuth and deploy first with a shared static token, so a third
+authentication mode was added (§37). The work is now a **local loopback bring-up**
+that proves the whole path with no public exposure. It is paused at the one step
+only the operator can take: generating the token.
+
+**Still true: nothing is deployed.** No public endpoint, tunnel, DNS record,
+cloud resource or external account exists. No live browser job has run since
+2026-09-03.
+
+**The project is now under version control** (§36). Three commits on
+`feature/remote-mcp-deployment`; nothing pushed.
 
 ### What works end to end
 
@@ -90,7 +102,7 @@ No input workbook was ever modified. `pilot1.xlsx` remains `4c6775fb…`.
 | Check | Result | Note |
 |---|---|---|
 | Typecheck (`tsc --noEmit`) | **PASS** | |
-| Unit tests (`npm run test:unit`) | **524 / 524** | 291 → 445 across the four MCP phases, → 524 in Phase 5A |
+| Unit tests (`npm run test:unit`) | **558 / 558** | 291 → 445 across the four MCP phases, → 526 in Phase 5A, → 558 with static bearer |
 | MCP protocol integration | **12 / 12** | Real loopback server, real SDK client |
 | SQLite, worker, execution runtime | **37 / 37** | |
 | Skill Python tests | **118 / 118** | And 118/118 against the canonical tools directly |
@@ -99,6 +111,7 @@ No input workbook was ever modified. `pilot1.xlsx` remains `4c6775fb…`.
 | Prettier | clean | `src/`, `tests/`, `config/`, `docs/`, `deploy/` |
 | Phase 7 preflight gate | **GO 27 / 27** | Advisory text is stale — outstanding item 3 |
 | Deployment preflight, incomplete config | **NO-GO** | Sanitized reasons; creates nothing (§35) |
+| Auth suites (OAuth · provisioning · deployment · static bearer) | **113 / 113** | 37 OAuth tests unchanged and green (§37) |
 
 No live browser, prompt submission, Screencast upload or non-temporary workbook
 mutation occurred in any test run. The only approved live action since
@@ -114,8 +127,17 @@ npm run worker:once  -- --config config/runtime.local.json   # one job, then exi
 
 Both must use the same `--config`. See `docs/LOCAL_MCP.md`.
 
-Production operation additionally requires `config.mcp.auth`, provisioned
-identities and a GO from the deployment gate:
+Production has two authentication modes; pick one (§37, `docs/AUTH_MODES.md`).
+
+**Static bearer** — one shared token, no identity provider:
+
+```bash
+npm run token:generate   -- --secrets-file <absolute path OUTSIDE the repo>
+npm run token:rotate     -- --secrets-file <path> [--overlap-minutes N]
+npm run deploy:preflight -- --config config/runtime.static-bearer.json
+```
+
+**OAuth** — per-user identities against an external provider:
 
 ```bash
 npm run auth:user:add    -- --config config/runtime.production.json --issuer ... --subject ...
@@ -123,7 +145,7 @@ npm run auth:user:list   -- --config config/runtime.production.json
 npm run deploy:preflight -- --config config/runtime.production.json
 ```
 
-See `docs/PRODUCTION_DEPLOYMENT.md`.
+See `docs/AUTH_MODES.md` and `docs/PRODUCTION_DEPLOYMENT.md`.
 
 ---
 
@@ -137,10 +159,16 @@ See `docs/PRODUCTION_DEPLOYMENT.md`.
    share URLs in column M need review, since they are full-page ChatGPT captures
    reachable by anyone holding the link.
 
-2. **Nothing is committed.** The last commit is `59dd79f` (2026-08-26). Roughly
-   190 files are uncommitted or untracked, including this handoff, the entire MCP
-   transport, the worker and the durable queue. A single `git` mishap loses the
-   project. This is now the largest operational risk after item 1.
+2. ~~Nothing is committed.~~ **Done 2026-09-05 (§36).** Three commits on
+   `feature/remote-mcp-deployment`, working tree clean, nothing pushed.
+
+   **What replaced it as a risk:** the pushed baseline `59dd79f` on
+   `github.com/MrJash/seo-automation` still contains a client workbook and seven
+   full-page screenshots of authenticated ChatGPT, Gemini and Perplexity
+   sessions. The repository is **private** and the operator chose (2026-09-05) to
+   leave that history as it is. Removing them from the working tree does not
+   remove them from history; if the repository is ever made public, or a
+   collaborator is added, that decision needs revisiting first.
 
 3. **The preflight gate's advisory text is stale.** The 27 checks pass, but the
    guidance still says Gemini is signed out (resolved §14) and `submit.button` is
@@ -1636,3 +1664,218 @@ unchanged, Part I outstanding item 4.
 `docs/AUTH_DECISION_RECORD.md` §12 lists eight decisions. Phase 5B cannot begin
 without A–E: the authorization server, the canonical public resource URI, the
 audience value, the list of authorized subjects, and the reverse proxy or tunnel.
+---
+
+# Part V — Deployment, 2026-09-05 → 
+
+> Phase 5A was approved on 2026-09-05 and Phase 5B began as a staged, guided
+> deployment. Two things then changed its shape: the project went under version
+> control for the first time since 2026-08-26 (§36), and the operator chose to
+> defer per-user OAuth in favour of a shared static token (§37). The current
+> state is a local loopback bring-up, paused (§38).
+
+## 36. Source control — the project is committed
+
+`feature/remote-mcp-deployment`, branched from `59dd79f`. **Nothing pushed.**
+
+| Commit | What |
+|---|---|
+| `805f3d5` | `chore:` stop tracking operator evidence, client workbooks and run artifacts |
+| `7787122` | `feat:` remote MCP application with production OAuth resource server (Phases 1–5A, 237 changes) |
+| `2fa044b` | `feat:` add a STATIC_BEARER authentication mode alongside OAuth |
+
+### What the pre-commit review found
+
+The review was supposed to be a formality. It was not.
+
+**Sensitive files were already tracked, and already pushed.** `input/pilot1.xlsx`
+— a client workbook — and seven full-page PNGs of authenticated ChatGPT, Gemini
+and Perplexity sessions were in `59dd79f`, which was already on
+`github.com/MrJash/seo-automation`. Untracking them removes them from the working
+tree, **not from history**.
+
+**Operator decisions, 2026-09-05:** the repository is **private**; the history is
+being left as it is; the operator's name and email were redacted from §2.
+
+`.gitignore` gained `input/*` (with an `!input/.gitkeep` placeholder),
+root-level `/*.xlsx|xlsm|csv`, `secrets*.json`, `*.pem|key|p12|pfx`,
+`*.db|sqlite` and the WAL sidecars. It was generalised again later —
+`config/runtime.*.json` ignored *except* the `.example` templates — because the
+first version was a list and the list was already wrong: a
+`runtime.static-bearer.json` written beside the example would have been
+committed, and it names a live hostname.
+
+**One finding was mine.** `tests/auth-provisioning.test.ts` used the operator's
+real address as a fixture in the test asserting that emails are refused as
+identifiers. Replaced with `operator@example.invalid`. A test that asserts real
+addresses are rejected has no reason to contain one.
+
+### Still open, low severity
+
+- `scripts/upload-screencast-evidence.mjs:49` carries a machine-specific
+  `C:/Users/<user>/AppData/Local/Temp/...` fallback path. Harmless in a private
+  repo, but it is debris and it breaks on any other machine.
+- `scripts/upload-screencast-evidence.mjs:61` and `scripts/write-seo-test-sheet.mjs:70`
+  hardcode a real Screencast share URL. Relevant to §31; the policy has since
+  moved to `PUBLIC_LINK`, which changes the calculus but not the tidiness.
+
+---
+
+## 37. Phase 5B amendment — a third authentication mode
+
+The operator's initial Phase 5B architecture was Auth0 plus per-user OAuth.
+Partway through the Auth0 setup guide they changed direction: **per-user
+identities are not needed for the initial deployment.** Rather than remove the
+completed OAuth work, a third mode was added beside it.
+
+```text
+DEVELOPMENT_LOCAL   loopback only, fixed unauthenticated identity
+STATIC_BEARER       one shared token, one shared principal, no discovery
+OAUTH               per-user identities against an external provider
+```
+
+**Exactly one is ever active.** The loader *counts* the selected modes rather
+than testing pairs, so a fourth mode added later cannot leave a combination
+unchecked. None, or more than one, is refused.
+
+**Nothing in OAuth was removed or weakened.** JWT validation, Protected Resource
+Metadata, `AuthPrincipalStore`, per-user workspaces, scope enforcement and all 37
+OAuth tests are intact and green. Switching modes is a configuration change.
+
+### What makes the static mode safe rather than merely simple
+
+- **There is no configuration field a raw token could occupy.** Only
+  `tokenDigest`, constrained to 64 lowercase hex characters. A configuration
+  carrying a token fails to validate rather than quietly working — a stronger
+  guarantee than a rule saying not to.
+- `npm run token:generate` produces 256 bits from the OS random source, prints
+  the token **once**, and stores only its SHA-256 digest. Nothing can print it
+  again. The digest does not authenticate, and a test proves it.
+- Verification hashes the presented value and compares digests with
+  `timingSafeEqual`. **Both** the current and the previous digest are always
+  evaluated, so timing does not reveal whether a rotation overlap is open.
+- Rotation invalidates the retired token immediately unless `--overlap-minutes`
+  asks for a bounded window, capped at seven days. Configuration *requires*
+  `previousTokenExpiresAt` alongside `previousTokenDigest`: an overlap without an
+  end is not an overlap, it is two live tokens.
+- A retired token presented after its window is **not distinguished from a wrong
+  one**. Saying "that has expired" confirms to an attacker that the value they
+  hold was once real.
+- **No OAuth discovery is advertised.** There is no authorization server to point
+  a client at, so the well-known paths return 404 and the challenge is
+  `WWW-Authenticate: Bearer realm="SEO Automation MCP"`.
+
+### The cost, documented everywhere it can be
+
+**Every holder of the token is the same Principal and they are indistinguishable
+in audit records.** The startup banner says so on every start, the deployment
+preflight says so, and `docs/AUTH_MODES.md` says so. Acceptable for a handful of
+trusted operators; unacceptable the moment it stops being one.
+
+### Client compatibility — a correction worth keeping
+
+The amendment brief asserted that Claude.ai "does not have a documented arbitrary
+static-header input". **It does**, and the detail matters:
+
+- The Add-custom-connector dialog has a **Request headers** section; set
+  Authentication to **None** and put the credential there.
+- `authorization` is explicitly one of the standard header names every connector
+  may use — no Anthropic approval needed for that name.
+- The value is sent verbatim, so it must be `Bearer <token>`, space included.
+
+**But** it is in **beta, gated per organization**, and the section is simply
+absent for accounts without access. Authentication settings also cannot be edited
+after a connector is added. So the brief's *conclusion* stands even though its
+premise did not: **do not describe this deployment as Claude.ai-compatible until
+the dialog has been seen in the actual account.** Claude Code supports the header
+outright and is the first client to connect.
+
+### One defect, found by a test
+
+`StaticBearerPrincipalResolver.resolve` threw synchronously from a method
+declared to return a `Promise`, so the rejection escaped any caller not inside an
+`await` within a try block. Made `async` — which is why that method carries a
+documented `require-await` disable: the keyword *is* the behaviour.
+
+---
+
+## 38. Local static-bearer bring-up — PAUSED at token generation
+
+**Goal:** prove locally that Claude Code → loopback MCP with static bearer →
+durable SQLite queue → application operations works, **without Auth0 and without
+VS Code in the runtime**. No tunnel, no DNS, no public endpoint, no browser, no
+prompt submission.
+
+### Done
+
+**Step 1 — baseline verified.** Branch correct, commit `2fa044b` at HEAD, working
+tree clean, no sensitive types tracked, nothing pushed.
+
+**Step 2 — local configuration created.** `config/runtime.static-bearer.json`,
+**invisible to git** (matched by `config/runtime.*.json`). Binds `127.0.0.1:3000`
+only; durable SQLite at `runs/queue.db`; shared Principal `shared-operator` in
+**`user`/`main`** — the tenant that owns the four authenticated profiles; all six
+scopes; no development identity; no `auth` section; Screencast `PUBLIC_LINK`.
+`tokenDigest` is a `${env:...}` reference.
+
+Two choices recorded so they are not re-litigated:
+
+- **`resourceUri: https://seo-mcp.invalid/mcp`.** Configuration requires an HTTPS
+  canonical URI and there is no hostname yet. `.invalid` is the RFC 2606 reserved
+  TLD that can never resolve, so the placeholder cannot accidentally address
+  anything real. Replace it when the hostname is chosen.
+- **`allowedHosts` includes `127.0.0.1` and `localhost`** so the loopback
+  bring-up passes the Host check. **Remove them before going public.**
+
+Verified: the config **fails closed** without the secret, with an actionable
+message rather than an empty-string default.
+
+### The pause point
+
+**Step 3 is the operator's.** The token must be generated by them, saved to a
+password manager, and never pasted into a chat transcript.
+
+```powershell
+cd D:\WDS\Seo-playwright
+New-Item -ItemType Directory -Force -Path "C:\ProgramData\SeoAutomation" | Out-Null
+npm run token:generate -- --secrets-file "C:\ProgramData\SeoAutomation\secrets.json"
+```
+
+Fallback if that needs elevation: a directory under `$env:LOCALAPPDATA`.
+**`ProgramData` is the better long-term choice** — a dedicated service account
+can be granted read there, and cannot read a file under the interactive user's
+`LocalAppData`. If the fallback was used, the file must move before the MCP
+process runs as a service.
+
+Argument passing through the npm script was verified with two deliberate
+failures: a relative path, and a path inside the repository. Both refused,
+nothing created.
+
+### Remaining steps
+
+| # | Step | Note |
+|---|---|---|
+| 4 | Start the MCP service on loopback | verify 401 / wrong-token 401 / query-string 400 / correct token 200; eleven tools; well-known paths 404; no CDP port |
+| 5 | `worker:once` against the same database | claims zero jobs, exits clean, no browser, no lease left behind |
+| 6 | Connect Claude Code | `claude mcp add --transport http --scope user --header "Authorization: Bearer <TOKEN>" seo-automation http://127.0.0.1:3000/mcp` — **never `--scope project`**, which writes the token into the repository |
+| 7 | Read-only MCP validation | `check_readiness`, and `get_run_status` with a nonexistent job expecting a sanitized NOT_FOUND. Nothing that starts work |
+| 8 | Claude.ai dialog inspection | UI only. Record `CLAUDE_AI_STATIC_HEADERS_AVAILABLE` or `..._UNAVAILABLE`. Do not add the connector |
+| 9 | Evidence privacy inventory | local file inventory only, for manual visual review. No uploads, no deletions, no share URLs opened |
+| 10 | Completion report | then stop |
+
+The token must never be read into the chat transcript. Step 4's authentication
+checks are to be run from a local shell that reads the protected secret file
+directly.
+
+### Blockers before public HTTPS deployment
+
+1. **The evidence privacy review (§31) is still unattested**, and the policy has
+   now moved to `PUBLIC_LINK`, which makes the manual visual review of the
+   existing captures more important rather than less. The deployment preflight
+   reports NO-GO until the operator attests it.
+2. **No canonical public hostname has been chosen.** Under OAuth it is the token
+   audience and the metadata `resource`; under static bearer it is still the
+   `resourceUri` and the host allowlist. Changing it later changes identity.
+3. **Claude.ai static-header availability is unverified** (step 8). If it is
+   absent, OAuth/Auth0 is required for Claude.ai access and Stage 1 of the
+   original Phase 5B plan resumes — the mode is complete and waiting.
