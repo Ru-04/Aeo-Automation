@@ -10,6 +10,7 @@ import type { ArtifactReference } from "../domain/artifacts.js";
 import type { Blocker, BlockerCode, BlockerDisposition } from "../domain/blockers.js";
 import type { CheckpointEvent, NewCheckpointEvent } from "../domain/checkpoints.js";
 import type { ExecutionResult, StageExecutionResult, StageExecutor } from "../domain/execution.js";
+import { resolveExecutionProfileId } from "../domain/run-plan.js";
 import type { ApprovedRunPlan, ExecutionSpec } from "../domain/run-plan.js";
 import type { ExecutionStage } from "../domain/stages.js";
 import type { SubmissionRecoveryResult } from "../domain/submission.js";
@@ -93,7 +94,8 @@ export class ExecutionOrchestrator {
     }
     const spec = selectExecution(plan, request.executionKey);
     planExecutionStages(spec);
-    const profile = this.dependencies.profileRegistry.get(plan.profileId);
+    const executionProfileId = resolveExecutionProfileId(plan, spec);
+    const profile = this.dependencies.profileRegistry.get(executionProfileId);
     if (
       profile === undefined ||
       profile.clientId !== plan.clientId ||
@@ -118,7 +120,7 @@ export class ExecutionOrchestrator {
         },
       );
       profileLease = this.dependencies.profileLeases.acquire(
-        plan.profileId,
+        executionProfileId,
         request.runId,
         this.dependencies.owner,
       );
@@ -134,7 +136,7 @@ export class ExecutionOrchestrator {
         details: {
           planHash: plan.approval.planHash,
           executionKey: spec.executionKey,
-          profileId: plan.profileId,
+          profileId: executionProfileId,
         },
       });
 
@@ -156,7 +158,7 @@ export class ExecutionOrchestrator {
           clientId: plan.clientId,
           workspaceId: plan.workspaceId,
           runId: request.runId,
-          profileId: plan.profileId,
+          profileId: executionProfileId,
           profileLease,
         });
         if (session.state !== "AVAILABLE") {
@@ -198,7 +200,7 @@ export class ExecutionOrchestrator {
           spec,
           stage,
           request.runId,
-          plan.profileId,
+          executionProfileId,
           profileLease,
           session,
         );
@@ -261,6 +263,10 @@ export class ExecutionOrchestrator {
           spec,
           stage,
           attempt,
+          // Read fresh for every attempt: a stage that resumes must see the
+          // artifacts earlier stages wrote, including ones written by a previous
+          // process before an interruption.
+          priorArtifacts: checkpointArtifacts(store.replay().events),
         });
       } catch (error) {
         if (error instanceof BrowserSessionLostError) {
@@ -347,6 +353,14 @@ export class ExecutionOrchestrator {
         return { continue: true, session };
       }
 
+      if (result.artifact !== undefined) {
+        try {
+          this.dependencies.artifacts.write({ runId, ...result.artifact });
+        } catch {
+          // Diagnostic evidence is best-effort: failing to persist it must never
+          // change the verdict a stage already reached.
+        }
+      }
       this.appendBlocked(store, spec, runId, stage, result.blocker);
       if (
         result.outcome === "RETRYABLE_FAILURE" &&

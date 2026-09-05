@@ -9,6 +9,8 @@ import {
 import { BrowserSessionRuntimeError, type ActiveProfileLease } from "../src/browser/contracts.js";
 import {
   PlaywrightBrowserSessionManager,
+  type BrowserLaunchDiagnostic,
+  type BrowserLaunchDiagnosticWriter,
   type BrowserSessionPageAccess,
   type PersistentBrowserContext,
   type PersistentBrowserPage,
@@ -76,6 +78,29 @@ class FakePersistentContextLauncher implements PersistentContextLauncher {
   ): Promise<PersistentBrowserContext> {
     this.calls.push({ profileDirectory, options });
     return Promise.resolve(this.context);
+  }
+}
+
+class FailingPersistentContextLauncher implements PersistentContextLauncher {
+  public launchPersistentContext(): Promise<PersistentBrowserContext> {
+    return Promise.reject(
+      new Error(
+        "browserType.launchPersistentContext: Target closed\n" +
+          "[pid=4321][err] profile is already in use\n" +
+          "[pid=4321][err] token=secret-value\n" +
+          "[pid=4321] <process did exit: exitCode=21, signal=null>",
+      ),
+    );
+  }
+}
+
+class CapturingLaunchDiagnosticWriter implements BrowserLaunchDiagnosticWriter {
+  public runId: string | undefined;
+  public diagnostic: BrowserLaunchDiagnostic | undefined;
+
+  public write(runId: string, diagnostic: BrowserLaunchDiagnostic): void {
+    this.runId = runId;
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -217,6 +242,41 @@ test("production browser session rejects a profile outside the registered client
   }
 });
 
+test("browser launch failure preserves sanitized development diagnostics without changing the error", async () => {
+  const files = createTestLayout();
+  const profiles = new ProfileRegistry(files.layout);
+  profiles.register({ profileId: "profile-one", expectedAccounts: [] });
+  const lease = new ProfileLeaseManager(profiles).acquire("profile-one", "run-one", "test-runner");
+  const diagnostics = new CapturingLaunchDiagnosticWriter();
+  const manager = new PlaywrightBrowserSessionManager(
+    profiles,
+    { headed: true, launchTimeoutMs: 1_000 },
+    new FailingPersistentContextLauncher(),
+    diagnostics,
+  );
+  try {
+    await assert.rejects(
+      manager.openSession({
+        clientId: files.layout.clientId,
+        workspaceId: files.layout.workspaceId,
+        runId: "run-one",
+        profileId: "profile-one",
+        profileLease: lease,
+      }),
+      /Persistent Chromium context could not be started/u,
+    );
+    assert.equal(diagnostics.runId, "run-one");
+    assert.equal(diagnostics.diagnostic?.userDataDir, profiles.profileDataDirectory("profile-one"));
+    assert.equal(diagnostics.diagnostic?.browserProcessExitCode, 21);
+    assert.match(diagnostics.diagnostic?.stderr ?? "", /profile is already in use/u);
+    assert.doesNotMatch(JSON.stringify(diagnostics.diagnostic), /secret-value/u);
+    assert.equal(manager.latestFailure()?.phase, "LAUNCH");
+  } finally {
+    lease.release();
+    files.cleanup();
+  }
+});
+
 test("ChatGPT page resolver binds the active page and rejects an unknown UI contract", async () => {
   const page = new ResolverPage();
   page.currentUrl = "about:blank";
@@ -259,4 +319,51 @@ test("ChatGPT resolver security blockers propagate through the platform adapter"
   const result = await adapter.executeStage(context());
   assert.equal(result.outcome, "BLOCKED");
   if (result.outcome === "BLOCKED") assert.equal(result.blocker.code, "BLOCKED_SECURITY_CHALLENGE");
+});
+
+test("a profile seeded in Chrome is reopened with Chrome, not bundled Chromium", async () => {
+  const files = createTestLayout();
+  const profiles = new ProfileRegistry(files.layout);
+  // Seeded by real Chrome because Google refuses its sign-in inside bundled
+  // Chromium; the same build must read the session back.
+  profiles.register({
+    profileId: "gemini-profile",
+    expectedAccounts: [],
+    browserChannel: "chrome",
+  });
+  const lease = new ProfileLeaseManager(profiles).acquire(
+    "gemini-profile",
+    "run-gemini",
+    "test-runner",
+  );
+  const context = new FakePersistentContext();
+  const launcher = new FakePersistentContextLauncher(context);
+  const manager = new PlaywrightBrowserSessionManager(
+    profiles,
+    { headed: true, launchTimeoutMs: 12_345 },
+    launcher,
+  );
+  try {
+    await manager.openSession({
+      clientId: files.layout.clientId,
+      workspaceId: files.layout.workspaceId,
+      runId: "run-gemini",
+      profileId: "gemini-profile",
+      profileLease: lease,
+    });
+    assert.deepEqual(launcher.calls, [
+      {
+        profileDirectory: profiles.profileDataDirectory("gemini-profile"),
+        options: {
+          headless: false,
+          timeout: 12_345,
+          reducedMotion: "reduce",
+          channel: "chrome",
+        },
+      },
+    ]);
+  } finally {
+    lease.release();
+    files.cleanup();
+  }
 });

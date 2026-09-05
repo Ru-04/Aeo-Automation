@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 
+import type { ExpectedPlatformAccount } from "../domain/profiles.js";
 import type { RuntimeConfig } from "../domain/runtime-config.js";
 import { ProfileRegistry } from "../persistence/profile-registry.js";
 import {
@@ -12,6 +13,7 @@ export interface RegisterProfileCliOptions {
   readonly clientId: string;
   readonly workspaceId: string;
   readonly profileId: string;
+  readonly platform: ExpectedPlatformAccount["platform"];
   /** Local-only metadata; never emitted by this command. */
   readonly accountLabel: string;
   readonly profilePath: string;
@@ -30,6 +32,22 @@ function requireValue(args: readonly string[], index: number, option: string): s
   return value;
 }
 
+const PLATFORMS: readonly ExpectedPlatformAccount["platform"][] = [
+  "chatgpt",
+  "gemini",
+  "perplexity",
+  "screencast",
+];
+
+function requirePlatform(value: string): ExpectedPlatformAccount["platform"] {
+  const candidate = value.trim().toLowerCase();
+  const platform = PLATFORMS.find((known) => known === candidate);
+  if (platform === undefined) {
+    throw new Error(`--platform must be one of: ${PLATFORMS.join(", ")}`);
+  }
+  return platform;
+}
+
 /**
  * Registers metadata only. The supplied path must equal the managed,
  * registry-derived path and is never used to select a different profile root.
@@ -39,6 +57,7 @@ export function parseRegisterProfileArgs(args: readonly string[]): RegisterProfi
   let clientId: string | undefined;
   let workspaceId: string | undefined;
   let profileId: string | undefined;
+  let platform: ExpectedPlatformAccount["platform"] | undefined;
   let accountLabel: string | undefined;
   let profilePath: string | undefined;
   let json = false;
@@ -58,6 +77,9 @@ export function parseRegisterProfileArgs(args: readonly string[]): RegisterProfi
     } else if (arg === "--profile") {
       profileId = requireValue(args, index, arg);
       index += 1;
+    } else if (arg === "--platform") {
+      platform = requirePlatform(requireValue(args, index, arg));
+      index += 1;
     } else if (arg === "--account-label") {
       accountLabel = requireValue(args, index, arg);
       index += 1;
@@ -73,11 +95,12 @@ export function parseRegisterProfileArgs(args: readonly string[]): RegisterProfi
     clientId === undefined ||
     workspaceId === undefined ||
     profileId === undefined ||
+    platform === undefined ||
     accountLabel === undefined ||
     profilePath === undefined
   ) {
     throw new Error(
-      "Usage: register-profile --client ID --workspace ID --profile ID --account-label LABEL --profile-path PATH [--config PATH] [--json]",
+      "Usage: register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH [--config PATH] [--json]",
     );
   }
   return {
@@ -85,6 +108,7 @@ export function parseRegisterProfileArgs(args: readonly string[]): RegisterProfi
     clientId,
     workspaceId,
     profileId,
+    platform,
     accountLabel,
     profilePath,
     json,
@@ -104,7 +128,11 @@ export function executeRegisterProfileCommand(
   }
   const registration = registry.register({
     profileId: options.profileId,
-    expectedAccounts: [{ platform: "chatgpt", accountLabel: options.accountLabel }],
+    // Required rather than defaulted: a hardcoded "chatgpt" recorded every
+    // profile as a ChatGPT one, so the Gemini registration read
+    // platform "chatgpt" with a Gemini account label. There is no safe default
+    // for an account's identity -- any guess mislabels it.
+    expectedAccounts: [{ platform: options.platform, accountLabel: options.accountLabel }],
   });
   return Object.freeze({
     profileId: registration.profileId,

@@ -42,6 +42,7 @@ function validateDefinition(plan: RunPlanDefinition): void {
   const keys = new Set<string>();
   for (const execution of plan.executions) {
     assertSafeId(execution.executionKey, "execution");
+    if (execution.profileId !== undefined) assertSafeId(execution.profileId, "profile");
     if (keys.has(execution.executionKey)) throw new Error("Duplicate executionKey in RunPlan");
     keys.add(execution.executionKey);
     if (!SHA256_PATTERN.test(execution.workbookFingerprint)) {

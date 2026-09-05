@@ -1,7 +1,10 @@
+import { writeFileSync } from "node:fs";
+
 import type {
   ChatGPTClickMethod,
   ChatGPTDomElement,
   ChatGPTDomPage,
+  ChatGPTElementBounds,
   ChatGPTPageResolver,
 } from "../src/browser/adapters/chatgpt/dom.js";
 
@@ -14,12 +17,19 @@ export class FakeChatGPTElement implements ChatGPTDomElement {
   public readBackOverride: string | undefined;
   public readonly attributes = new Map<string, string>();
   public height = 1000;
+  /** Document-relative box; undefined models an element that renders no box. */
+  public box: ChatGPTElementBounds | undefined = { documentTop: 0, height: 100 };
   public readonly clicks: ChatGPTClickMethod[] = [];
+
+  /** Mutable so a test can re-point what a click does after construction. */
+  public clickHandler: ((method: ChatGPTClickMethod) => void) | undefined;
 
   public constructor(
     private readonly roleValue: string | undefined,
-    private readonly clickHandler?: (method: ChatGPTClickMethod) => void,
-  ) {}
+    clickHandler?: (method: ChatGPTClickMethod) => void,
+  ) {
+    this.clickHandler = clickHandler;
+  }
 
   public isVisible(): Promise<boolean> {
     return Promise.resolve(this.visible);
@@ -38,6 +48,15 @@ export class FakeChatGPTElement implements ChatGPTDomElement {
   }
 
   public fill(value: string): Promise<void> {
+    this.input = value;
+    return Promise.resolve();
+  }
+
+  /** Records keystroke entry separately so a test can prove which path ran. */
+  public typed = false;
+
+  public type(value: string): Promise<void> {
+    this.typed = true;
     this.input = value;
     return Promise.resolve();
   }
@@ -61,6 +80,17 @@ export class FakeChatGPTElement implements ChatGPTDomElement {
   public scrollHeight(): Promise<number> {
     return Promise.resolve(this.height);
   }
+
+  public bounds(): Promise<ChatGPTElementBounds | undefined> {
+    return Promise.resolve(this.box);
+  }
+
+  /** Ancestor chain a test can configure, outermost first. */
+  public ancestorElements: FakeChatGPTElement[] = [];
+
+  public ancestors(): Promise<readonly ChatGPTDomElement[]> {
+    return Promise.resolve(Object.freeze([...this.ancestorElements]));
+  }
 }
 
 export interface FakeChatGPTOptions {
@@ -72,6 +102,8 @@ export interface FakeChatGPTOptions {
   readonly submissionEffects?: readonly SubmissionEffect[];
   readonly answer?: string;
   readonly citations?: readonly { readonly href: string; readonly label: string }[];
+  /** Inline source links rendered in the answer body, outside any pill. */
+  readonly answerLinks?: readonly { readonly href: string; readonly label: string }[];
   readonly terminalVisible?: boolean;
   readonly stopVisible?: boolean;
 }
@@ -84,6 +116,10 @@ export class FakeChatGPTPage implements ChatGPTDomPage {
   public readonly composer = new FakeChatGPTElement(undefined);
   public readonly submit: FakeChatGPTElement;
   public readonly newConversation: FakeChatGPTElement;
+  public documentHeight = 4000;
+  public viewport = 900;
+  public screenshotBytes: Buffer = Buffer.alloc(0);
+  public readonly screenshots: string[] = [];
   private readonly submissionEffects: readonly SubmissionEffect[];
   private submissionIndex = 0;
 
@@ -110,9 +146,9 @@ export class FakeChatGPTPage implements ChatGPTDomPage {
     const answer = new FakeChatGPTElement(undefined);
     answer.textValue = options.answer ?? "A complete answer";
     this.set("#root", [root]);
-    this.set("button[data-testid*='account']", [account]);
+    this.set("[data-testid='accounts-profile-button']", [account]);
     this.set("button[data-testid*='model']", [mode]);
-    this.set("a[href='/']", [this.newConversation]);
+    this.set("a[data-testid='create-new-chat-button']", [this.newConversation]);
     if (options.fallbackComposerOnly === true) {
       this.set("[contenteditable='true'][data-testid*='composer']", [this.composer]);
     } else {
@@ -120,8 +156,8 @@ export class FakeChatGPTPage implements ChatGPTDomPage {
     }
     this.set("#composer-submit-button", [this.submit]);
     this.set("[data-message-author-role='assistant']", [answer]);
-    this.set("button[data-testid*='copy']", [terminal]);
-    this.set("button[data-testid*='stop']", [stop]);
+    this.set("button[data-testid='copy-turn-action-button']", [terminal]);
+    this.set("button[data-testid='stop-button']", [stop]);
     this.set("main", [scroller]);
     this.set("nav", [navigation]);
     this.set("[role='complementary']", [panel]);
@@ -133,11 +169,43 @@ export class FakeChatGPTPage implements ChatGPTDomPage {
       this.set("[data-testid*='unavailable']", [new FakeChatGPTElement(undefined)]);
     const citations = options.citations ?? [];
     this.set(
-      "[data-testid='webpage-citation-pill']",
+      "[data-testid='webpage-citation-pill'] a[href]",
       citations.map((citation) => {
         const element = new FakeChatGPTElement(undefined);
         element.textValue = citation.label;
         element.attributes.set("href", citation.href);
+        return element;
+      }),
+    );
+    this.set(
+      "[data-message-author-role='assistant'] a[href]",
+      (options.answerLinks ?? []).map((link) => {
+        const element = new FakeChatGPTElement(undefined);
+        element.textValue = link.label;
+        element.attributes.set("href", link.href);
+        return element;
+      }),
+    );
+  }
+
+  /**
+   * Conversations the account already holds, keyed by `/c/<id>` path.
+   *
+   * Navigating to one loads its turns, which is what durable-identity recovery
+   * verifies before it will accept a conversation as this execution's.
+   */
+  public readonly conversations = new Map<
+    string,
+    { readonly turns: readonly string[]; readonly answer: boolean }
+  >();
+
+  /** Sidebar conversation paths, rendered as `a[href^='/c/']` entries. */
+  public setHistory(paths: readonly string[]): void {
+    this.set(
+      "a[href^='/c/']",
+      paths.map((path) => {
+        const element = new FakeChatGPTElement(undefined);
+        element.attributes.set("href", path);
         return element;
       }),
     );
@@ -149,11 +217,56 @@ export class FakeChatGPTPage implements ChatGPTDomPage {
 
   public goto(url: string): Promise<void> {
     this.currentUrl = url;
+    const path = url.replace(/^https:\/\/chatgpt\.com/u, "").split(/[?#]/u)[0] ?? "";
+    const conversation = this.conversations.get(path);
+    if (conversation !== undefined) {
+      this.userTurnElements.splice(0);
+      for (const text of conversation.turns) {
+        const turn = new FakeChatGPTElement(undefined);
+        turn.textValue = text;
+        this.userTurnElements.push(turn);
+      }
+      const answer = new FakeChatGPTElement(undefined);
+      answer.textValue = conversation.answer ? "A complete answer" : "";
+      this.set("[data-message-author-role='assistant']", conversation.answer ? [answer] : []);
+    }
     return Promise.resolve();
   }
 
+  /** Lets a test advance page state between polls, as the real client does. */
+  public onWait: ((waitIndex: number) => void) | undefined;
+
   public wait(milliseconds: number): Promise<void> {
     this.waits.push(milliseconds);
+    this.onWait?.(this.waits.length);
+    return Promise.resolve();
+  }
+
+  public readonly keyPresses: string[] = [];
+  public reloads = 0;
+
+  public reload(): Promise<void> {
+    this.reloads += 1;
+    return Promise.resolve();
+  }
+
+  public keyboardPress(key: string): Promise<void> {
+    this.keyPresses.push(key);
+    return Promise.resolve();
+  }
+
+  public documentScrollHeight(): Promise<number> {
+    return Promise.resolve(this.documentHeight);
+  }
+
+  public viewportHeight(): Promise<number> {
+    return Promise.resolve(this.viewport);
+  }
+
+  /** Writes whatever PNG bytes the test configured, so validation runs for real. */
+  public screenshot(path: string): Promise<void> {
+    this.screenshots.push(path);
+    writeFileSync(path, this.screenshotBytes);
     return Promise.resolve();
   }
 

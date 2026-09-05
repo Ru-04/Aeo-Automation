@@ -9,7 +9,13 @@ import type { ProfileLeaseManager } from "../infrastructure/profile-lease-manage
 import type { AuditLog } from "../logging/audit-log.js";
 import type { Blocker, BlockerCode, BlockerDisposition } from "../domain/blockers.js";
 import type { ExecutionResult, StageExecutor } from "../domain/execution.js";
-import type { ApprovedRunPlan, ExecutionSpec } from "../domain/run-plan.js";
+import {
+  SUPERVISED_PLATFORMS,
+  isSupervisedPlatform,
+  resolveExecutionProfileId,
+  resolveModelPolicy,
+} from "../domain/run-plan.js";
+import type { ApprovedRunPlan, ExecutionSpec, ModelPolicy, Platform } from "../domain/run-plan.js";
 import { ExecutionOrchestrator } from "./execution-orchestrator.js";
 import type { ReconciliationService } from "./reconciliation-service.js";
 
@@ -25,9 +31,14 @@ export interface SupervisedChatGPTRunRequest {
   readonly operatorConfirmed: boolean;
 }
 
+/** The approved configuration one supervised execution runs under. */
 export interface ChatGPTApprovedConfiguration {
+  /** Selects the adapter; only platforms with a wired adapter reach here. */
+  readonly platform: Platform;
   readonly model: string;
   readonly mode: string;
+  /** Resolved from the approved plan; absent policies resolve to PINNED. */
+  readonly modelPolicy: ModelPolicy;
 }
 
 export interface SupervisedChatGPTRunBlocked {
@@ -61,14 +72,25 @@ function blocker(code: BlockerCode, disposition: BlockerDisposition, safeMessage
 
 function approvedConfiguration(spec: ExecutionSpec): ChatGPTApprovedConfiguration | Blocker {
   const mode = spec.mode;
-  if (spec.model.trim() === "" || mode === undefined || mode.trim() === "") {
+  const modelPolicy = resolveModelPolicy(spec);
+  // Under an unpinned policy the plan still carries policy markers rather than
+  // a model name, and readiness does not compare them against the page.
+  if (
+    modelPolicy === "PINNED" &&
+    (spec.model.trim() === "" || mode === undefined || mode.trim() === "")
+  ) {
     return blocker(
       "OPERATOR_REVIEW_REQUIRED",
       "REVIEW",
       "The approved ChatGPT model and mode must both be explicitly configured",
     );
   }
-  return Object.freeze({ model: spec.model, mode });
+  return Object.freeze({
+    platform: spec.platform,
+    model: spec.model,
+    mode: mode ?? "",
+    modelPolicy,
+  });
 }
 
 function isBlocker(value: ChatGPTApprovedConfiguration | Blocker): value is Blocker {
@@ -128,15 +150,33 @@ export class SupervisedChatGPTRunService {
     plan: ApprovedRunPlan,
     request: SupervisedChatGPTRunRequest,
   ): Blocker | undefined {
-    if (
-      plan.clientId !== request.clientId ||
-      plan.workspaceId !== request.workspaceId ||
-      plan.profileId !== request.profileId
-    ) {
+    if (plan.clientId !== request.clientId || plan.workspaceId !== request.workspaceId) {
       return blocker(
         "OPERATOR_REVIEW_REQUIRED",
         "REVIEW",
-        "Approved RunPlan client, workspace, or profile does not match this command",
+        "Approved RunPlan client or workspace does not match this command",
+      );
+    }
+    const spec = plan.executions.find(
+      (candidate) => candidate.executionKey === request.executionKey,
+    );
+    // One approved execution per supervised command, on a platform this
+    // workspace has an adapter for. Membership is SUPERVISED_PLATFORMS, shared
+    // with the adapter dispatch so the two cannot disagree about what may run.
+    if (spec === undefined || !isSupervisedPlatform(spec.platform)) {
+      return blocker(
+        "OPERATOR_REVIEW_REQUIRED",
+        "REVIEW",
+        `This supervised command can execute only one approved execution on a supported platform (${SUPERVISED_PLATFORMS.join(", ")})`,
+      );
+    }
+    // The operator must attest to the profile the run will actually open, not
+    // to the plan-level default it may override.
+    if (resolveExecutionProfileId(plan, spec) !== request.profileId) {
+      return blocker(
+        "OPERATOR_REVIEW_REQUIRED",
+        "REVIEW",
+        "Confirmed profile does not match the profile this approved execution will open",
       );
     }
     if (!request.operatorConfirmed) {
@@ -144,16 +184,6 @@ export class SupervisedChatGPTRunService {
         "OPERATOR_REVIEW_REQUIRED",
         "REVIEW",
         "Operator confirmation is required before any ChatGPT submission can be armed",
-      );
-    }
-    const spec = plan.executions.find(
-      (candidate) => candidate.executionKey === request.executionKey,
-    );
-    if (spec === undefined || spec.platform !== "chatgpt") {
-      return blocker(
-        "OPERATOR_REVIEW_REQUIRED",
-        "REVIEW",
-        "This supervised command can execute only one approved ChatGPT execution",
       );
     }
     return undefined;

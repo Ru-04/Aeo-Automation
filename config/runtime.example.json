@@ -20,6 +20,42 @@
     "args": ["--version"],
     "timeoutMs": 5000
   },
+  "screencast": {
+    "enabled": false,
+    "profileId": "screencast-profile",
+    "verificationUrl": "https://app.screencast.com/REPLACE-WITH-A-PAGE-A-SIGNED-OUT-VISITOR-CANNOT-REACH",
+    "folderUrl": "https://app.screencast.com/folder/REPLACE-WITH-APPROVED-FOLDER-ID",
+    "folderName": "replace-with-approved-folder-name",
+    "allowedHosts": ["screencast.com"],
+    "privacyPolicy": "ACCOUNT_ONLY",
+    "uploadTimeoutMs": 120000,
+    "maximumArtifactBytes": 26214400
+  },
+  "mcp": {
+    "host": "127.0.0.1",
+    "port": 3000,
+    "maximumRequestBytes": 8388608,
+    "maximumResponseBytes": 8388608,
+    "developmentLocalIdentity": {
+      "principalId": "local-developer",
+      "clientId": "user",
+      "workspaceId": "main",
+      "scopes": [
+        "seo:inspect",
+        "seo:plan",
+        "seo:approve",
+        "seo:execute",
+        "seo:status",
+        "seo:download"
+      ]
+    }
+  },
+  "queue": {
+    "databasePath": "runs/queue.db",
+    "claimLeaseMs": 60000,
+    "busyTimeoutMs": 5000,
+    "operatorWaitHoldsSlot": false
+  },
   "versions": {
     "nodeMinimumMajor": 22,
     "nodeMaximumMajorExclusive": 25,

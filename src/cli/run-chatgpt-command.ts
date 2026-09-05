@@ -3,13 +3,23 @@ import { randomUUID } from "node:crypto";
 import {
   SupervisedChatGPTRunService,
   defaultWorkstationLockPath,
+  type ChatGPTApprovedConfiguration,
   type SupervisedChatGPTRunResult,
 } from "../application/supervised-chatgpt-run.js";
 import { PlaywrightChatGPTPageResolver } from "../browser/adapters/chatgpt/playwright-page-resolver.js";
 import { ChatGPTPlatformAdapter } from "../browser/adapters/chatgpt/chatgpt-adapter.js";
+import { GeminiPlatformAdapter } from "../browser/adapters/gemini/gemini-adapter.js";
+import { PlaywrightGeminiPageResolver } from "../browser/adapters/gemini/playwright-page-resolver.js";
+import { PerplexityPlatformAdapter } from "../browser/adapters/perplexity/perplexity-adapter.js";
+import { PlaywrightPerplexityPageResolver } from "../browser/adapters/perplexity/playwright-page-resolver.js";
 import { OperatorReviewBrowserRecoveryService } from "../browser/operator-review-browser-recovery.js";
+import { DevelopmentBrowserLaunchDiagnosticWriter } from "../browser/development-browser-launch-diagnostics.js";
 import { PlaywrightBrowserSessionManager } from "../browser/playwright-session-manager.js";
+import type { ChatGPTPageResolver } from "../browser/adapters/chatgpt/dom.js";
+import type { PerplexityPageResolver } from "../browser/adapters/perplexity/dom.js";
+import type { PlatformPageResolver } from "../browser/platform-dom.js";
 import type { CompletionPolicy } from "../domain/completion.js";
+import type { StageExecutor } from "../domain/execution.js";
 import type { RuntimeConfig } from "../domain/runtime-config.js";
 import { ProfileLeaseManager } from "../infrastructure/profile-lease-manager.js";
 import { AuditLog } from "../logging/audit-log.js";
@@ -21,6 +31,54 @@ import {
   resolveClientWorkspaceStorage,
 } from "../persistence/storage-layout.js";
 import { ReconciliationService } from "../application/reconciliation-service.js";
+
+export interface PlatformAdapterDependencies {
+  readonly chatgptPages: ChatGPTPageResolver;
+  readonly geminiPages: PlatformPageResolver;
+  readonly perplexityPages: PerplexityPageResolver;
+  readonly completionPolicy: CompletionPolicy;
+  readonly captureDirectory: string;
+}
+
+/**
+ * Selects the adapter for an approved plan's platform.
+ *
+ * Exhaustive on purpose. This was previously a ternary that sent everything
+ * other than `gemini` to the ChatGPT adapter, so a Perplexity plan would have
+ * been driven by ChatGPT's selectors and conversation rather than refused. An
+ * unrecognised platform must stop the run, never fall back to whichever adapter
+ * happened to be the default.
+ */
+export function selectPlatformAdapter(
+  approved: ChatGPTApprovedConfiguration,
+  dependencies: PlatformAdapterDependencies,
+): StageExecutor {
+  const shared = {
+    expectedModel: approved.model,
+    expectedMode: approved.mode,
+    modelPolicy: approved.modelPolicy,
+    completionPolicy: dependencies.completionPolicy,
+  };
+  switch (approved.platform) {
+    case "chatgpt":
+      return new ChatGPTPlatformAdapter(dependencies.chatgptPages, {
+        ...shared,
+        captureDirectory: dependencies.captureDirectory,
+      });
+    case "gemini":
+      return new GeminiPlatformAdapter(dependencies.geminiPages, {
+        ...shared,
+        captureDirectory: dependencies.captureDirectory,
+      });
+    case "perplexity":
+      return new PerplexityPlatformAdapter(dependencies.perplexityPages, {
+        ...shared,
+        captureDirectory: dependencies.captureDirectory,
+      });
+    default:
+      throw new Error(`Unsupported platform in approved plan: ${String(approved.platform)}`);
+  }
+}
 
 export interface RunChatGPTCliOptions {
   readonly configPath?: string;
@@ -149,8 +207,15 @@ export async function executeRunChatGPTCommand(
   initializeClientWorkspaceStorage(layout);
   const runPlans = new RunPlanRepository(layout);
   const profiles = new ProfileRegistry(layout);
-  const browserSessions = new PlaywrightBrowserSessionManager(profiles, config.browser);
-  const pages = new PlaywrightChatGPTPageResolver(browserSessions);
+  const browserSessions = new PlaywrightBrowserSessionManager(
+    profiles,
+    config.browser,
+    undefined,
+    new DevelopmentBrowserLaunchDiagnosticWriter(layout),
+  );
+  const chatgptPages = new PlaywrightChatGPTPageResolver(browserSessions);
+  const geminiPages = new PlaywrightGeminiPageResolver(browserSessions);
+  const perplexityPages = new PlaywrightPerplexityPageResolver(browserSessions);
   const service = new SupervisedChatGPTRunService({
     layout,
     owner: "supervised-local-cli",
@@ -161,10 +226,12 @@ export async function executeRunChatGPTCommand(
     browserSessions,
     browserRecovery: new OperatorReviewBrowserRecoveryService(),
     stageExecutor: (approved) =>
-      new ChatGPTPlatformAdapter(pages, {
-        expectedModel: approved.model,
-        expectedMode: approved.mode,
+      selectPlatformAdapter(approved, {
+        chatgptPages,
+        geminiPages,
+        perplexityPages,
         completionPolicy: options.completionPolicy,
+        captureDirectory: layout.artifacts,
       }),
     reconciliation: new ReconciliationService(),
     audit: new AuditLog(layout),

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolveSafeChild } from "../config/path-safety.js";
 import { assertSafeId } from "../domain/identifiers.js";
 import type {
+  BrowserChannel,
   ExpectedPlatformAccount,
   ProfileHealth,
   ProfileReadinessMetadata,
@@ -31,7 +32,8 @@ function isRegistryFile(value: unknown): value is RegistryFile {
       typeof candidate.workspaceId === "string" &&
       typeof candidate.createdAt === "string" &&
       typeof candidate.health === "string" &&
-      Array.isArray(candidate.expectedAccounts)
+      Array.isArray(candidate.expectedAccounts) &&
+      (candidate.browserChannel === undefined || candidate.browserChannel === "chrome")
     );
   });
 }
@@ -39,6 +41,7 @@ function isRegistryFile(value: unknown): value is RegistryFile {
 export interface RegisterProfileInput {
   readonly profileId: string;
   readonly expectedAccounts: readonly ExpectedPlatformAccount[];
+  readonly browserChannel?: BrowserChannel;
 }
 
 function validateAccountMetadata(accounts: readonly ExpectedPlatformAccount[]): void {
@@ -74,8 +77,15 @@ export class ProfileRegistry {
       createdAt: new Date().toISOString(),
       health: "NEW",
       expectedAccounts: immutableClone(input.expectedAccounts),
+      ...(input.browserChannel === undefined ? {} : { browserChannel: input.browserChannel }),
     };
-    mkdirSync(this.profileDataDirectory(profile.profileId), { recursive: false });
+    // Idempotent by necessity: authentication is always performed by the
+    // operator in a real browser before a profile is registered, so the managed
+    // directory normally already exists and holds the signed-in session.
+    // Refusing it here would make an authenticated profile unregisterable.
+    // Uniqueness is enforced by the duplicate-profileId check above, and the
+    // path is confined to the client/workspace root by resolveSafeChild.
+    mkdirSync(this.profileDataDirectory(profile.profileId), { recursive: true });
     this.writeRegistry({ schemaVersion: "1", profiles: [...registry.profiles, profile] });
     return immutableClone(profile);
   }
@@ -107,6 +117,27 @@ export class ProfileRegistry {
       health,
       ...(readiness === undefined ? {} : { readiness: immutableClone(readiness) }),
     };
+    const profiles = [...registry.profiles];
+    profiles[index] = updated;
+    this.writeRegistry({ schemaVersion: "1", profiles });
+    return immutableClone(updated);
+  }
+
+  /**
+   * Record which browser build owns this profile directory.
+   *
+   * Set after the profile is seeded, because seeding is what determines the
+   * answer: a directory signed in through Google Chrome must be reopened by
+   * Chrome, not by bundled Chromium.
+   */
+  public setBrowserChannel(profileId: string, channel: BrowserChannel): ProfileRegistration {
+    assertSafeId(profileId, "profile");
+    const registry = this.readRegistry();
+    const index = registry.profiles.findIndex((profile) => profile.profileId === profileId);
+    if (index < 0) throw new Error(`Unknown profile: ${profileId}`);
+    const existing = registry.profiles[index];
+    if (existing === undefined) throw new Error(`Unknown profile: ${profileId}`);
+    const updated: ProfileRegistration = { ...existing, browserChannel: channel };
     const profiles = [...registry.profiles];
     profiles[index] = updated;
     this.writeRegistry({ schemaVersion: "1", profiles });

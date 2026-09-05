@@ -1,32 +1,32 @@
-import type { SelectorCandidate, SelectorQuery } from "../../selector-registry.js";
 import type { Blocker } from "../../../domain/blockers.js";
+import {
+  PlatformPageStateError,
+  type PlatformClickMethod,
+  type PlatformDomElement,
+  type PlatformDomPage,
+  type PlatformElementBounds,
+  type PlatformPageResolver,
+} from "../../platform-dom.js";
 
-export type ChatGPTClickMethod = "JAVASCRIPT" | "LOCATOR";
+/**
+ * ChatGPT's DOM contract is the shared platform contract.
+ *
+ * These aliases exist so the accepted ChatGPT path keeps its own vocabulary at
+ * every call site while a second adapter reuses the same surface. Duplicating
+ * the interface instead would let the two drift, and the capture, submission
+ * and observation guarantees built on it must behave identically everywhere.
+ */
 
-export interface ChatGPTDomElement extends SelectorCandidate {
-  text(): Promise<string>;
-  inputValue(): Promise<string>;
-  fill(value: string): Promise<void>;
-  click(method: ChatGPTClickMethod): Promise<void>;
-  attribute(name: string): Promise<string | undefined>;
-  setAttribute(name: string, value: string | undefined): Promise<void>;
-  scrollHeight(): Promise<number>;
-}
-
-export interface ChatGPTDomPage extends SelectorQuery {
-  url(): string;
-  goto(url: string): Promise<void>;
-  wait(milliseconds: number): Promise<void>;
-}
-
-export interface ChatGPTPageResolver {
-  resolve(browserSessionId: string): Promise<ChatGPTDomPage>;
-}
+export type ChatGPTClickMethod = PlatformClickMethod;
+export type ChatGPTElementBounds = PlatformElementBounds;
+export type ChatGPTDomElement = PlatformDomElement;
+export type ChatGPTDomPage = PlatformDomPage;
+export type ChatGPTPageResolver = PlatformPageResolver;
 
 /** A verified page-state blocker returned before any ChatGPT action is attempted. */
-export class ChatGPTPageStateError extends Error {
-  public constructor(public readonly blocker: Blocker) {
-    super(blocker.safeMessage);
+export class ChatGPTPageStateError extends PlatformPageStateError {
+  public constructor(blocker: Blocker) {
+    super(blocker);
     this.name = "ChatGPTPageStateError";
   }
 }

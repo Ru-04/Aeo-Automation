@@ -61,10 +61,24 @@ export class ChatGPTCaptureLayoutCapability implements ChatGPTCaptureLayoutStrat
     }
     const scroller = await this.selectors.resolve<ChatGPTDomElement>(page, "conversation.scroller");
     if (scroller.status === "RESOLVED") {
+      const expanded =
+        "height:auto !important;max-height:none !important;overflow:visible !important";
+      // Ancestors first, outermost inward: a scroller expanded inside a clipped
+      // ancestor is still clipped, so expanding it alone leaves `fullPage`
+      // capturing a single screenful.
+      for (const candidate of scroller.value.candidates) {
+        await applyStyle(
+          "conversation.scroller.ancestor",
+          await candidate.ancestors(),
+          expanded,
+          mutations,
+          findings,
+        );
+      }
       await applyStyle(
         "conversation.scroller",
         scroller.value.candidates,
-        "height:auto !important;max-height:none !important;overflow:visible !important",
+        expanded,
         mutations,
         findings,
       );

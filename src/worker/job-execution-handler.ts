@@ -1,0 +1,222 @@
+import type { ExecutionRuntime } from "../application/execution-runtime.js";
+import type { ClaimableJobQueue, ClaimedJobRecord } from "../persistence/sqlite-job-queue.js";
+import type { WorkspaceContextProvider } from "../application/workspace-context.js";
+import type { Principal, PrincipalScope } from "../domain/principal.js";
+import type { JobState } from "../domain/jobs.js";
+
+/**
+ * Rebuilds the Principal a job runs as, from stored identity only.
+ *
+ * The job record carries the tenant it was enqueued for; the scopes come from
+ * trusted server configuration. Nothing a remote caller sent influences either,
+ * which is what keeps a claimed job confined to the workspace it was created in.
+ */
+export interface WorkerIdentityResolver {
+  principalFor(job: ClaimedJobRecord): Principal;
+}
+
+export class StoredIdentityResolver implements WorkerIdentityResolver {
+  public constructor(private readonly scopes: readonly PrincipalScope[]) {}
+
+  public principalFor(job: ClaimedJobRecord): Principal {
+    return Object.freeze({
+      // The worker acts on the enqueuer's behalf, and says so rather than
+      // borrowing their identity.
+      principalId: `worker:${job.createdBy}`,
+      clientId: job.clientId,
+      workspaceId: job.workspaceId,
+      scopes: this.scopes,
+    });
+  }
+}
+
+export interface JobExecutionHandlerDependencies {
+  readonly queue: ClaimableJobQueue;
+  readonly runtime: ExecutionRuntime;
+  readonly workspaces: WorkspaceContextProvider;
+  readonly identity: WorkerIdentityResolver;
+  readonly owner: string;
+  /** Injected in tests so a heartbeat does not need real time. */
+  readonly now?: () => Date;
+}
+
+export interface JobExecutionOutcome {
+  readonly jobId: string;
+  readonly finalState: JobState;
+  readonly reason: string;
+}
+
+/**
+ * Runs one claimed job to a safe stopping point.
+ *
+ * The handler owns job bookkeeping only: it moves the job through its states,
+ * records sanitized progress, and translates the runtime's verdict into a state
+ * a human or a later resume can act on. All browser work happens inside
+ * `ExecutionRuntime`, which is where the orchestrator, the adapters and the
+ * leases already live. No Playwright type appears in this file.
+ */
+export class JobExecutionHandler {
+  public constructor(private readonly dependencies: JobExecutionHandlerDependencies) {}
+
+  public async run(job: ClaimedJobRecord): Promise<JobExecutionOutcome> {
+    const { queue, owner } = this.dependencies;
+    const now = this.dependencies.now ?? ((): Date => new Date());
+
+    // Cancellation is observed at boundaries. Here, before any browser opens, is
+    // the cheapest one: nothing has been submitted, so stopping costs nothing.
+    if (queue.isCancellationRequested(job.jobId)) {
+      queue.transition({
+        jobId: job.jobId,
+        to: "CANCELLED",
+        reason: "Cancelled before execution began; no browser was opened.",
+        actor: owner,
+      });
+      return { jobId: job.jobId, finalState: "CANCELLED", reason: "cancelled before start" };
+    }
+
+    const principal = this.dependencies.identity.principalFor(job);
+    const context = this.dependencies.workspaces.forPrincipal(principal);
+
+    // The approved plan and the workbook are re-validated here rather than
+    // trusted from the job row: both may have changed since the job was queued.
+    let planHashMatches: boolean;
+    try {
+      const plan = context.runPlans.loadApproved(job.planId, job.revision);
+      planHashMatches = plan.approval.planHash === job.planHash;
+      const workbook = context.workbooks.get(job.workbookId);
+      if (workbook === undefined || workbook.fingerprint !== job.workbookFingerprint) {
+        queue.transition({
+          jobId: job.jobId,
+          to: "REVIEW_REQUIRED",
+          reason:
+            "The workbook this job was approved against is missing or has changed. Re-plan and re-approve before running it.",
+          actor: owner,
+        });
+        return { jobId: job.jobId, finalState: "REVIEW_REQUIRED", reason: "workbook changed" };
+      }
+    } catch {
+      queue.transition({
+        jobId: job.jobId,
+        to: "REVIEW_REQUIRED",
+        reason: "The approved plan for this job could not be loaded.",
+        actor: owner,
+      });
+      return { jobId: job.jobId, finalState: "REVIEW_REQUIRED", reason: "plan unavailable" };
+    }
+    if (!planHashMatches) {
+      queue.transition({
+        jobId: job.jobId,
+        to: "REVIEW_REQUIRED",
+        reason: "The approved plan changed after this job was queued.",
+        actor: owner,
+      });
+      return { jobId: job.jobId, finalState: "REVIEW_REQUIRED", reason: "plan hash mismatch" };
+    }
+
+    // A batch must still hold its pilot approval at the moment it runs, not only
+    // when it was queued.
+    if (job.kind === "BATCH") {
+      const approved = context.pilotApprovals.isApprovedFor(
+        job.planId,
+        job.revision,
+        job.planHash,
+        job.workbookFingerprint,
+      );
+      if (!approved) {
+        queue.transition({
+          jobId: job.jobId,
+          to: "REVIEW_REQUIRED",
+          reason:
+            "Production execution requires a pilot approval bound to this plan hash and workbook fingerprint.",
+          actor: owner,
+        });
+        return { jobId: job.jobId, finalState: "REVIEW_REQUIRED", reason: "pilot not approved" };
+      }
+    }
+
+    queue.transition({
+      jobId: job.jobId,
+      to: "RUNNING",
+      reason: "Executing approved stages.",
+      actor: owner,
+    });
+
+    let result;
+    try {
+      result = await this.dependencies.runtime.execute(principal, {
+        jobId: job.jobId,
+        planId: job.planId,
+        revision: job.revision,
+        planHash: job.planHash,
+        workbookId: job.workbookId,
+        executionKeys: job.executionKeys,
+        // Stable per execution and derived from the job, so a resume replays the
+        // same checkpoint history rather than starting a new one.
+        runIdFor: (executionKey) => runIdFor(job, executionKey),
+      });
+    } catch {
+      // The runtime failed in a way it could not classify. The prompt may have
+      // been submitted, so this is never a retry -- it is a review.
+      queue.transition({
+        jobId: job.jobId,
+        to: "REVIEW_REQUIRED",
+        reason:
+          "Execution stopped unexpectedly. Any submitted prompt must be reconciled before this job runs again.",
+        actor: owner,
+      });
+      return { jobId: job.jobId, finalState: "REVIEW_REQUIRED", reason: "unexpected failure" };
+    }
+
+    const completed = result.executions.filter((entry) => entry.status === "COMPLETED").length;
+    const review = result.executions.filter(
+      (entry) => entry.status === "OPERATOR_REVIEW" || entry.status === "BLOCKED",
+    ).length;
+    const failed = result.executions.filter((entry) => entry.status === "FAILED").length;
+    const last = result.executions.at(-1);
+    queue.updateProgress(job.jobId, {
+      totalExecutions: job.executionKeys.length,
+      completedExecutions: completed,
+      reviewExecutions: review,
+      failedExecutions: failed,
+      ...(last?.state.nextStage === undefined ? {} : { currentStage: last.state.nextStage }),
+    });
+
+    if (result.completed) {
+      // A PILOT stops here by design. It does not enqueue production: that
+      // requires a separate human approval of this pilot's evidence.
+      const reason =
+        job.kind === "PILOT"
+          ? "The pilot completed. Review its evidence and approve the pilot before running production."
+          : "Every approved execution completed.";
+      queue.transition({ jobId: job.jobId, to: "COMPLETED", reason, actor: owner });
+      return { jobId: job.jobId, finalState: "COMPLETED", reason };
+    }
+
+    // Something stopped. Which state depends on who can clear it: a human at the
+    // worker, or a human deciding what happened.
+    const blocker = last?.state.lastBlocker;
+    const humanClearable = blocker?.disposition === "HUMAN_CLEARABLE";
+    const to: JobState = humanClearable ? "WAITING_FOR_OPERATOR" : "REVIEW_REQUIRED";
+    const reason =
+      blocker?.safeMessage ??
+      "Execution stopped before completing every approved stage and requires review.";
+    queue.transition({ jobId: job.jobId, to, reason, actor: owner });
+    void now;
+    return { jobId: job.jobId, finalState: to, reason };
+  }
+}
+
+/**
+ * The run identity one execution replays under.
+ *
+ * Derived from the job that first executed it -- a RESUME job reuses the
+ * original job's identity rather than minting a new one, which is what makes its
+ * checkpoints, and therefore its submission history, visible to the resume.
+ */
+export function runIdFor(
+  job: { readonly jobId: string; readonly resumesJobId?: string },
+  executionKey: string,
+): string {
+  const origin = job.resumesJobId ?? job.jobId;
+  return `run-${origin}-${executionKey.slice(0, 16)}`;
+}

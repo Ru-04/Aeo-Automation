@@ -16,6 +16,7 @@ function observation(overrides: Partial<CompletionObservation> = {}): Completion
     answerLength: 120,
     scrollerHeight: 900,
     generationActive: false,
+    generationSignalObserved: true,
     terminalAffordancePresent: true,
     citationsState: "present",
     ...overrides,
@@ -134,4 +135,56 @@ test("InteractionStrategyRunner executes each named strategy at most once", asyn
     /Repeated interaction strategy/u,
   );
   assert.deepEqual(calls, ["same"]);
+});
+
+test("a missing generation signal degrades evidence without changing the verdict", async () => {
+  // The stop control's absence is consistent with a finished answer *and* with a
+  // renamed selector, so completion never rests on it alone: the quorum still
+  // required stable text, a stable scroller, a terminal affordance and settled
+  // citations. The trace records that the lifecycle was not fully observed.
+  const samples = [
+    observation({ generationSignalObserved: false }),
+    observation({ generationSignalObserved: false }),
+    observation({ generationSignalObserved: false }),
+  ];
+  const trace = await new CompletionObserver().observe(source(samples), {
+    version: "test",
+    stablePollsRequired: 2,
+    maximumPolls: 3,
+  });
+  assert.equal(trace.verdict, "COMPLETE");
+  assert.equal(trace.evidenceStrength, "DEGRADED_NO_GENERATION_SIGNAL");
+  assert.ok(trace.reasons.some((reason) => reason.includes("evidence strength is degraded")));
+});
+
+test("an observed generation signal reports full evidence strength", async () => {
+  const samples = [
+    observation({ generationActive: true, generationSignalObserved: true, answerHash: "a" }),
+    observation({ generationSignalObserved: false }),
+    observation({ generationSignalObserved: false }),
+  ];
+  const trace = await new CompletionObserver().observe(source(samples), {
+    version: "test",
+    stablePollsRequired: 2,
+    maximumPolls: 3,
+  });
+  assert.equal(trace.verdict, "COMPLETE");
+  assert.equal(trace.evidenceStrength, "FULL");
+});
+
+test("a stop control that vanished mid-generation still fails the quorum on its own", async () => {
+  // Generation inactive, but the answer is still growing and no terminal control
+  // has appeared: exactly the HANDOFF.md 4.2 defect, where a capture was taken
+  // while the answer had 549 of its eventual 3810 characters.
+  const samples = [
+    observation({ answerHash: "one", answerLength: 549, terminalAffordancePresent: false }),
+    observation({ answerHash: "two", answerLength: 1800, terminalAffordancePresent: false }),
+    observation({ answerHash: "three", answerLength: 3810, terminalAffordancePresent: false }),
+  ];
+  const trace = await new CompletionObserver().observe(source(samples), {
+    version: "test",
+    stablePollsRequired: 2,
+    maximumPolls: 3,
+  });
+  assert.notEqual(trace.verdict, "COMPLETE");
 });

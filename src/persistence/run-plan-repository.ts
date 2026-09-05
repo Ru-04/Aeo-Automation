@@ -30,6 +30,21 @@ function isApprovedRunPlan(value: unknown): value is ApprovedRunPlan {
   );
 }
 
+function isDraftRunPlan(value: unknown): value is DraftRunPlan {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    record.schemaVersion === "1" &&
+    record.status === "DRAFT" &&
+    typeof record.planId === "string" &&
+    typeof record.clientId === "string" &&
+    typeof record.workspaceId === "string" &&
+    typeof record.profileId === "string" &&
+    typeof record.revision === "number" &&
+    Array.isArray(record.executions)
+  );
+}
+
 export class RunPlanRepository {
   private readonly plansRoot: string;
 
@@ -62,6 +77,28 @@ export class RunPlanRepository {
     }
     writeJsonOnceAtomically(path, plan);
     return path;
+  }
+
+  /**
+   * Loads a draft for approval.
+   *
+   * Drafts are mutable by design -- re-planning overwrites one -- so a draft is
+   * never trusted as an authority. The approval path re-hashes what it loads and
+   * compares it against the hash the approver saw, which is what makes an
+   * approval stale when the plan changed underneath it.
+   */
+  public loadDraft(planId: string, revision: number): DraftRunPlan | undefined {
+    const path = resolveSafeChild(this.revisionDirectory(planId, revision), "draft.json");
+    if (!existsSync(path)) return undefined;
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!isDraftRunPlan(parsed)) throw new Error("Invalid draft RunPlan schema");
+    if (
+      parsed.clientId !== this.layout.clientId ||
+      parsed.workspaceId !== this.layout.workspaceId
+    ) {
+      throw new Error("Draft RunPlan ownership check failed");
+    }
+    return immutableClone(parsed);
   }
 
   public loadApproved(planId: string, revision: number): ApprovedRunPlan {

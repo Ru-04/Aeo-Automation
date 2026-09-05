@@ -2,6 +2,7 @@ import { InteractionStrategyRunner } from "../../../application/interaction-stra
 import { sha256 } from "../../../security/canonical-json.js";
 import type { SelectorRegistry } from "../../selector-registry.js";
 import { resolveOne, userTurns } from "./helpers.js";
+import { describeControl } from "./observation.js";
 import type { ChatGPTDomPage } from "./dom.js";
 import type {
   ArmedSubmission,
@@ -34,6 +35,9 @@ export class ChatGPTSubmissionCapabilityService implements ChatGPTSubmissionCapa
     armed: ArmedSubmission,
     exactPrompt: string,
   ): Promise<ChatGPTSubmissionResult> {
+    // Described before it is used, so the record reflects the control that was
+    // actually clicked rather than whatever the page holds afterwards.
+    const control = await describeControl(this.selectors, page, "submit.button");
     const button = await resolveOne(this.selectors, page, "submit.button");
     if (button === undefined) {
       return { status: "AMBIGUOUS", reason: "ChatGPT submit button could not be validated" };
@@ -76,7 +80,12 @@ export class ChatGPTSubmissionCapabilityService implements ChatGPTSubmissionCapa
         run.attempts.at(-1)?.strategyId === "chatgpt-locator-submit-fallback"
           ? "LOCATOR_CLICK"
           : "JAVASCRIPT_CLICK";
-      return { status: "SUBMITTED", userTurnCountAfter: latest.userTurnCountAfter, strategy };
+      return {
+        status: "SUBMITTED",
+        userTurnCountAfter: latest.userTurnCountAfter,
+        strategy,
+        control,
+      };
     }
     if (run.status === "DUPLICATE") {
       return { status: "DUPLICATE", userTurnCountAfter: latest.userTurnCountAfter };

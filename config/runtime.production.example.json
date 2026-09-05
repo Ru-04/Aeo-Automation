@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1",
+  "workspaceDir": "D:\\Seo-playwright",
+  "directories": {
+    "input": "input",
+    "output": "output",
+    "runs": "runs",
+    "artifacts": "artifacts",
+    "profiles": "profiles"
+  },
+  "profile": {
+    "probeProfileId": "phase0-session-retention"
+  },
+  "browser": {
+    "headed": true,
+    "launchTimeoutMs": 30000
+  },
+  "python": {
+    "command": "python",
+    "args": ["--version"],
+    "timeoutMs": 5000
+  },
+  "screencast": {
+    "enabled": false,
+    "profileId": "screencast-profile",
+    "verificationUrl": "https://app.screencast.com/REPLACE-WITH-A-PAGE-A-SIGNED-OUT-VISITOR-CANNOT-REACH",
+    "folderUrl": "https://app.screencast.com/folder/REPLACE-WITH-APPROVED-FOLDER-ID",
+    "folderName": "replace-with-approved-folder-name",
+    "allowedHosts": ["screencast.com"],
+    "privacyPolicy": "ACCOUNT_ONLY",
+    "uploadTimeoutMs": 120000,
+    "maximumArtifactBytes": 26214400
+  },
+  "mcp": {
+    "host": "127.0.0.1",
+    "port": 3000,
+    "maximumRequestBytes": 8388608,
+    "maximumResponseBytes": 8388608,
+    "auth": {
+      "issuer": "https://REPLACE-ME.example.com/",
+      "jwksUri": "https://REPLACE-ME.example.com/.well-known/jwks.json",
+      "audience": "https://REPLACE-ME-mcp.example.com/mcp",
+      "allowedAlgorithms": ["RS256"],
+      "clockToleranceSeconds": 30,
+      "jwksCacheMaxAgeMs": 600000,
+      "jwksTimeoutMs": 5000,
+      "scopeClaim": "scope",
+      "resourceName": "SEO Citation Automation"
+    },
+    "publicEndpoint": {
+      "resourceUri": "https://REPLACE-ME-mcp.example.com/mcp",
+      "allowedHosts": ["replace-me-mcp.example.com"],
+      "trustedProxy": {
+        "trustForwardedFor": true,
+        "hopCount": 1,
+        "trustedProxyAddresses": ["127.0.0.1"]
+      }
+    },
+    "rateLimits": {
+      "requestsPerMinutePerPrincipal": 120,
+      "statusPollsPerMinutePerPrincipal": 30,
+      "unauthenticatedRequestsPerMinute": 60,
+      "queuedJobsPerPrincipal": 3,
+      "queuedJobsGlobal": 5,
+      "maximumWorkbookBytes": 8388608,
+      "requestTimeoutMs": 30000,
+      "shutdownGraceMs": 5000
+    }
+  },
+  "queue": {
+    "databasePath": "runs/queue.db",
+    "claimLeaseMs": 60000,
+    "busyTimeoutMs": 5000,
+    "operatorWaitHoldsSlot": false
+  },
+  "versions": {
+    "nodeMinimumMajor": 22,
+    "nodeMaximumMajorExclusive": 25,
+    "playwright": "1.62.1",
+    "typescript": "5.9.2"
+  }
+}

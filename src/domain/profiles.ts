@@ -5,6 +5,18 @@ export interface ExpectedPlatformAccount {
   readonly accountLabel: string;
 }
 
+/**
+ * The browser build that owns a profile directory.
+ *
+ * Absent means Playwright's bundled Chromium, which is what every profile used
+ * before this field existed. `"chrome"` means the locally installed Google
+ * Chrome. The build belongs with the profile record rather than with global
+ * config because the directory is written by one build and must be read back by
+ * the same one: a profile seeded by Chrome and later opened by bundled Chromium
+ * can have its session reset by a profile-schema upgrade.
+ */
+export type BrowserChannel = "chrome";
+
 export interface ProfileReadinessMetadata {
   readonly checkedAt: string;
   readonly status: "PASS" | "FAIL";
@@ -20,6 +32,7 @@ export interface ProfileRegistration {
   readonly health: ProfileHealth;
   readonly expectedAccounts: readonly ExpectedPlatformAccount[];
   readonly readiness?: ProfileReadinessMetadata;
+  readonly browserChannel?: BrowserChannel;
 }
 
 export interface ProfileLeaseMetadata {

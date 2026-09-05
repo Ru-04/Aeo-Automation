@@ -1,7 +1,7 @@
 import type { ArtifactKind, ArtifactReference } from "./artifacts.js";
 import type { Blocker } from "./blockers.js";
 import type { CheckpointEvent } from "./checkpoints.js";
-import type { ExecutionSpec } from "./run-plan.js";
+import type { ExecutionSpec, Platform } from "./run-plan.js";
 import type { ExecutionStage, StageDisposition, StageState } from "./stages.js";
 import type { SubmissionSafetyState } from "./submission.js";
 
@@ -30,11 +30,32 @@ export interface StageArtifactDraft {
   readonly data: string | Uint8Array;
 }
 
+/**
+ * A failing stage may carry evidence too.
+ *
+ * Only SUCCESS could return an artifact, which is backwards for diagnosis: a
+ * stage that stopped for review is exactly when the observation is most worth
+ * having. A Gemini submission that reported an unknown effect wrote nothing at
+ * all, so there was no record of what the adapter actually saw. Evidence on a
+ * failure path is best-effort and never changes the verdict.
+ */
 export type StageExecutionResult =
   | { readonly outcome: "SUCCESS"; readonly artifact?: StageArtifactDraft }
-  | { readonly outcome: "RETRYABLE_FAILURE"; readonly blocker: Blocker }
-  | { readonly outcome: "BLOCKED"; readonly blocker: Blocker }
-  | { readonly outcome: "REVIEW_REQUIRED"; readonly blocker: Blocker };
+  | {
+      readonly outcome: "RETRYABLE_FAILURE";
+      readonly blocker: Blocker;
+      readonly artifact?: StageArtifactDraft;
+    }
+  | {
+      readonly outcome: "BLOCKED";
+      readonly blocker: Blocker;
+      readonly artifact?: StageArtifactDraft;
+    }
+  | {
+      readonly outcome: "REVIEW_REQUIRED";
+      readonly blocker: Blocker;
+      readonly artifact?: StageArtifactDraft;
+    };
 
 export interface StageExecutionContext {
   readonly runId: string;
@@ -43,9 +64,20 @@ export interface StageExecutionContext {
   readonly spec: ExecutionSpec;
   readonly stage: ExecutionStage;
   readonly attempt: number;
+  /**
+   * Durable artifacts this run has already produced.
+   *
+   * Post-capture stages turn stored evidence into workbook values, so they need
+   * to read what earlier stages wrote. It is optional because the platform
+   * adapters neither need nor read it; a post-capture stage treats its absence
+   * as missing evidence and stops for review rather than proceeding without it.
+   */
+  readonly priorArtifacts?: readonly ArtifactReference[];
 }
 
 export interface StageExecutor {
+  /** The platform this executor drives, so a mis-dispatch is a type error rather than a silent wrong-adapter run. */
+  readonly platform: Platform;
   executeStage(context: StageExecutionContext): Promise<StageExecutionResult>;
 }
 

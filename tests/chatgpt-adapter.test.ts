@@ -27,6 +27,7 @@ function armed(): ArmedSubmission {
     conversation: {
       conversationUrl: "https://chatgpt.com/c/fresh-conversation",
       baselineUserTurnCount: 0,
+      historyBaseline: [],
     },
     promptSha256: "a".repeat(64),
     baselineUserTurnCount: 0,
@@ -117,11 +118,15 @@ test("ChatGPT submission verifies one matching user turn after guarded JavaScrip
     armed(),
     "Approved prompt",
   );
-  assert.deepEqual(result, {
-    status: "SUBMITTED",
-    userTurnCountAfter: 1,
-    strategy: "JAVASCRIPT_CLICK",
-  });
+  assert.equal(result.status, "SUBMITTED");
+  if (result.status !== "SUBMITTED") return;
+  assert.equal(result.userTurnCountAfter, 1);
+  assert.equal(result.strategy, "JAVASCRIPT_CLICK");
+  // The submit control that was actually clicked is recorded, sanitized, so a
+  // live run can validate the selector tier it resolved through.
+  assert.equal(result.control.resolved, true);
+  assert.equal(result.control.tier, "PRIMARY");
+  assert.equal(result.control.matchedSelector, "#composer-submit-button");
   assert.deepEqual(page.submit.clicks, ["JAVASCRIPT"]);
 });
 
@@ -185,14 +190,22 @@ test("ChatGPT completion observations feed the shared completion trace", async (
 test("ChatGPT citation extraction preserves structured links and records positive absence", async () => {
   const extractor = new ChatGPTCitationExtractionCapability(selectors);
   const present = await extractor.extract(
-    new FakeChatGPTPage({ citations: [{ href: "https://example.com", label: "Example" }] }),
+    new FakeChatGPTPage({
+      citations: [{ href: "https://example.com", label: "Example" }],
+      answer: "A complete answer",
+    }),
   );
+  // The answer body travels with the citations so competitor classification
+  // never pairs one turn's prose with another turn's sources.
   assert.deepEqual(present, {
     state: "PRESENT",
     links: [{ href: "https://example.com", label: "Example" }],
+    answerText: "A complete answer",
   });
-  const absent = await extractor.extract(new FakeChatGPTPage({ citations: [] }));
-  assert.deepEqual(absent, { state: "ABSENT", links: [] });
+  const absent = await extractor.extract(
+    new FakeChatGPTPage({ citations: [], answer: "No sources here" }),
+  );
+  assert.deepEqual(absent, { state: "ABSENT", links: [], answerText: "No sources here" });
 });
 
 test("ChatGPT returns UI contract change rather than guessing when the composer disappears", async () => {

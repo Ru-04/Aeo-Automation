@@ -13,6 +13,28 @@ import {
   parseRegisterProfileArgs,
   type RegisterProfileCliOptions,
 } from "./register-profile-command.js";
+import {
+  executePrepareWorkbookPilotCommand,
+  parsePrepareWorkbookPilotArgs,
+  type PrepareWorkbookPilotOptions,
+} from "./prepare-workbook-pilot-command.js";
+import {
+  executeScreencastSmokeCommand,
+  parseScreencastSmokeArgs,
+  type ScreencastSmokeOptions,
+} from "./screencast-smoke-command.js";
+import {
+  executeAuthUserCommand,
+  formatAuthUserResult,
+  parseAuthUserArgs,
+  type AuthUserCliOptions,
+} from "./auth-user-command.js";
+import {
+  executeDeploymentPreflightCommand,
+  formatPreflightReport,
+  parseDeploymentPreflightArgs,
+  type DeploymentPreflightCliOptions,
+} from "./deployment-preflight-command.js";
 
 interface ProbeCliOptions {
   readonly command: "probe";
@@ -31,18 +53,63 @@ interface RegisterProfileCommandOptions {
   readonly options: RegisterProfileCliOptions;
 }
 
-type CliOptions = ProbeCliOptions | RunChatGPTCommandOptions | RegisterProfileCommandOptions;
+interface PrepareWorkbookPilotCommandOptions {
+  readonly command: "prepare-workbook-pilot";
+  readonly options: PrepareWorkbookPilotOptions;
+}
+
+interface ScreencastSmokeCommandOptions {
+  readonly command: "screencast-smoke";
+  readonly options: ScreencastSmokeOptions;
+}
+
+interface AuthUserCommandOptions {
+  readonly command: "auth-user";
+  readonly options: AuthUserCliOptions;
+}
+
+interface DeploymentPreflightCommandOptions {
+  readonly command: "deployment-preflight";
+  readonly options: DeploymentPreflightCliOptions;
+}
+
+type CliOptions =
+  | ProbeCliOptions
+  | RunChatGPTCommandOptions
+  | RegisterProfileCommandOptions
+  | PrepareWorkbookPilotCommandOptions
+  | ScreencastSmokeCommandOptions
+  | AuthUserCommandOptions
+  | DeploymentPreflightCommandOptions;
 
 function parseArgs(args: readonly string[]): CliOptions {
   if (args[0] === "run-chatgpt") {
     return { command: "run-chatgpt", options: parseRunChatGPTArgs(args.slice(1)) };
   }
+  if (args[0] === "prepare-workbook-pilot") {
+    return {
+      command: "prepare-workbook-pilot",
+      options: parsePrepareWorkbookPilotArgs(args.slice(1)),
+    };
+  }
   if (args[0] === "register-profile") {
     return { command: "register-profile", options: parseRegisterProfileArgs(args.slice(1)) };
   }
+  if (args[0] === "screencast-smoke") {
+    return { command: "screencast-smoke", options: parseScreencastSmokeArgs(args.slice(1)) };
+  }
+  if (args[0] === "auth-user") {
+    return { command: "auth-user", options: parseAuthUserArgs(args.slice(1)) };
+  }
+  if (args[0] === "deployment-preflight") {
+    return {
+      command: "deployment-preflight",
+      options: parseDeploymentPreflightArgs(args.slice(1)),
+    };
+  }
   if (args[0] !== "probe") {
     throw new Error(
-      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N",
+      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N | screencast-smoke --client ID --workspace ID --image PATH [--confirm-live-screencast] | auth-user add|disable|enable|list [...] | deployment-preflight [--config PATH] [--json]",
     );
   }
   let configPath: string | undefined;
@@ -81,6 +148,46 @@ async function main(): Promise<void> {
     if (options.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     else printReport(report);
     process.exitCode = report.overall === "PASS" ? 0 : 1;
+    return;
+  }
+
+  if (options.command === "prepare-workbook-pilot") {
+    const config = loadRuntimeConfig(options.options.configPath);
+    const result = await executePrepareWorkbookPilotCommand(config, options.options);
+    process.stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+    return;
+  }
+
+  if (options.command === "screencast-smoke") {
+    const config = loadRuntimeConfig(options.options.configPath);
+    const result = await executeScreencastSmokeCommand(config, options.options);
+    process.stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+    process.exitCode = result.status === "PASS" || result.status === "DRY_RUN" ? 0 : 1;
+    return;
+  }
+
+  if (options.command === "auth-user") {
+    const config = loadRuntimeConfig(options.options.configPath);
+    const result = executeAuthUserCommand(config, options.options);
+    // Sanitized either way: the subject is abbreviated and the operator note is
+    // never emitted, so `--json` is not a way to read more.
+    if (options.options.json)
+      process.stdout.write(`${JSON.stringify(result, null, 2)}
+`);
+    else process.stdout.write(formatAuthUserResult(result));
+    return;
+  }
+
+  if (options.command === "deployment-preflight") {
+    const config = loadRuntimeConfig(options.options.configPath);
+    const report = executeDeploymentPreflightCommand(config, options.options);
+    if (options.options.json)
+      process.stdout.write(`${JSON.stringify(report, null, 2)}
+`);
+    else process.stdout.write(formatPreflightReport(report));
+    process.exitCode = report.overall === "GO" ? 0 : 1;
     return;
   }
 

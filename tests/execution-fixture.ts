@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ExecutionOrchestrator } from "../src/application/execution-orchestrator.js";
 import { ReconciliationService } from "../src/application/reconciliation-service.js";
 import { approveRunPlan, createDraftRunPlan } from "../src/application/run-plan-service.js";
+import type { OutputField } from "../src/domain/run-plan.js";
 import type { ExecutionStage } from "../src/domain/stages.js";
 import type { StageExecutor } from "../src/domain/execution.js";
 import { ProfileLeaseManager } from "../src/infrastructure/profile-lease-manager.js";
@@ -26,6 +27,8 @@ const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 
 export interface ExecutionFixtureOptions {
+  /** Sets a per-execution profile that overrides the plan-level profile. */
+  readonly executionProfileId?: string;
   readonly requiredStages?: readonly ExecutionStage[];
   readonly scenario?: MockPlatformScenario;
   readonly recovery?: MockRecoveryOptions;
@@ -33,6 +36,16 @@ export interface ExecutionFixtureOptions {
   readonly maximumSafeStageRetries?: number;
   readonly failurePolicy?: "STOP" | "CONTINUE_INDEPENDENT";
   readonly stageExecutor?: StageExecutor;
+  /** Approved output scope; defaults to the citation + screenshot pair. */
+  readonly outputFields?: readonly OutputField[];
+  /**
+   * The workbook fingerprint the plan was approved against.
+   *
+   * Tests that exercise the workbook stages must set this to the real digest of
+   * their source file, because the write path re-reads the workbook and refuses
+   * a fingerprint that disagrees.
+   */
+  readonly workbookFingerprint?: string;
 }
 
 export interface ExecutionFixture {
@@ -55,6 +68,12 @@ export function createExecutionFixture(options: ExecutionFixtureOptions = {}): E
     profileId: "profile-one",
     expectedAccounts: [{ platform: "chatgpt", accountLabel: "local account label" }],
   });
+  if (options.executionProfileId !== undefined && options.executionProfileId !== "profile-one") {
+    profiles.register({
+      profileId: options.executionProfileId,
+      expectedAccounts: [{ platform: "chatgpt", accountLabel: "second local account label" }],
+    });
+  }
   const approved = approveRunPlan(
     createDraftRunPlan({
       planId: "plan-one",
@@ -63,16 +82,19 @@ export function createExecutionFixture(options: ExecutionFixtureOptions = {}): E
       profileId: "profile-one",
       revision: 1,
       createdAt: "2026-08-25T00:00:00.000Z",
-      inputFingerprint: HASH_A,
+      inputFingerprint: options.workbookFingerprint ?? HASH_A,
       failurePolicy: options.failurePolicy ?? "STOP",
       executions: [
         {
           executionKey: "execution-one",
-          workbookFingerprint: HASH_A,
+          workbookFingerprint: options.workbookFingerprint ?? HASH_A,
           sheet: "Prompts",
           row: 2,
           rowId: "row-one",
           platform: "chatgpt",
+          ...(options.executionProfileId === undefined
+            ? {}
+            : { profileId: options.executionProfileId }),
           model: "ChatGPT",
           mode: "ChatGPT",
           exactPrompt: "local prompt never passed to logs or artifacts",
@@ -85,7 +107,7 @@ export function createExecutionFixture(options: ExecutionFixtureOptions = {}): E
             "EXTRACTED",
             "CAPTURED",
           ],
-          outputFields: ["citation", "screenshot"],
+          outputFields: options.outputFields ?? ["citation", "screenshot"],
         },
       ],
     }),

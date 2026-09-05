@@ -54,6 +54,7 @@ function artifactFor(context: StageExecutionContext): StageArtifactDraft {
 }
 
 export class MockPlatformAdapter implements StageExecutor {
+  public readonly platform = "chatgpt" as const;
   public readonly calls: StageExecutionContext[] = [];
   private readonly attempts = new Map<ExecutionStage, number>();
 

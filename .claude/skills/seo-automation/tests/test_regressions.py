@@ -10,6 +10,7 @@ scripts they fail; against the fixed scripts they pass:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -41,6 +42,18 @@ def run_json(script: str, *args: str) -> tuple[dict, subprocess.CompletedProcess
             f"{script} did not emit JSON (exit {proc.returncode}).\n"
             f"STDOUT:\n{proc.stdout[:2000]}\nSTDERR:\n{proc.stderr[:2000]}"
         ) from exc
+
+
+def row_guard(sheet: str, row: int = 2, row_id: object = 1) -> dict:
+    """The approved-source-row guard every plan must carry.
+
+    `update_workbook.py` refuses a plan without `guards.expected_cells` so a write
+    cannot land on a row that changed after approval. The fixtures anchor on the
+    Row ID cell of the data row. The digest form is used because it compares
+    identically whichever side of the boundary the value came from: xlsx yields
+    the integer 1, CSV the text "1", and both hash as "1".
+    """
+    return {f"{sheet}!A{row}": {"sha256": hashlib.sha256(str(row_id).encode("utf-8")).hexdigest()}}
 
 
 class TempCase(unittest.TestCase):
@@ -86,10 +99,11 @@ class TempCase(unittest.TestCase):
         workbook.save(path)
         return path
 
-    def plan(self, updates, protected=("B", "C"), header_row=1, allowed=None) -> Path:
+    def plan(self, updates, protected=("B", "C"), header_row=1, allowed=None, expected=None) -> Path:
         guards = {"protected_columns": list(protected), "header_row": header_row}
         if allowed is not None:
             guards["allowed_columns"] = list(allowed)
+        guards["expected_cells"] = expected if expected is not None else row_guard(updates[0]["sheet"])
         return self.write_json("plan.json", {"guards": guards, "updates": updates})
 
 
@@ -512,6 +526,37 @@ class Issue09CsvSupport(TempCase):
         run_json("update_workbook.py", "--input", str(source), "--output", str(self.tmp / "o.csv"), "--plan", str(plan))
         self.assertEqual(source.read_bytes(), before)
 
+    def test_csv_stale_row_guard_is_refused(self):
+        """The CSV path required expected_cells but never checked them.
+
+        `load_plan` rejects a plan that carries no `guards.expected_cells`, and the
+        xlsx path refuses a row that changed after approval. The CSV path accepted
+        the guard and wrote anyway, so an approved write could land on a row whose
+        contents had moved on.
+        """
+        source = self.make_csv()
+        out = self.tmp / "o.csv"
+        plan = self.plan(
+            [{"sheet": "rows", "cell": "E2", "value": "Y"}],
+            expected=row_guard("rows", row_id="row-has-since-changed"),
+        )
+        payload, proc = run_json("update_workbook.py", "--input", str(source),
+                                 "--output", str(out), "--plan", str(plan))
+        self.assertEqual(payload["status"], "PLAN_REJECTED")
+        self.assertEqual(payload["errors"][0]["code"], "PRECONDITION_MISMATCH")
+        self.assertEqual(payload["errors"][0]["cell"], "rows!A2")
+        self.assertEqual(proc.returncode, 3)
+        self.assertFalse(out.exists(), "a refused precondition must not produce a partial write")
+
+    def test_csv_matching_row_guard_still_writes(self):
+        source = self.make_csv()
+        out = self.tmp / "o.csv"
+        plan = self.plan([{"sheet": "rows", "cell": "E2", "value": "Y"}],
+                         expected=row_guard("rows", row_id="1"))
+        payload, _ = run_json("update_workbook.py", "--input", str(source),
+                              "--output", str(out), "--plan", str(plan))
+        self.assertEqual(payload["status"], "WRITE_VERIFIED", payload)
+
 
 # ---------------------------------------------------------------- issue 10
 class Issue10ExecutionKey(TempCase):
@@ -687,3 +732,69 @@ class SkillInvariants(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ------------------------------------------------- date-valued row guards
+class DateValuedRowGuards(TempCase):
+    """A row guarded on a date column could never satisfy its own precondition.
+
+    `read_row_guards.py` normalises dates to ISO strings so the guard "compares
+    identically on both sides of the boundary", but the writer compared the raw
+    `datetime` openpyxl returns against that string. Every plan guarding a date
+    column was rejected with PRECONDITION_MISMATCH, which is exactly what a
+    real monthly benchmark sheet looks like.
+    """
+
+    def make_dated_workbook(self):
+        from datetime import datetime
+
+        from openpyxl import Workbook
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Prompts"
+        for index, header in enumerate(
+            ["Month", "Prompt", "Platform", "Target Domain", "Cited"], 1
+        ):
+            sheet.cell(1, index).value = header
+        sheet.cell(2, 1).value = datetime(2026, 8, 1)
+        sheet.cell(2, 2).value = "best web design agency toronto"
+        sheet.cell(2, 3).value = "ChatGPT"
+        sheet.cell(2, 4).value = TARGET
+        path = self.tmp / "dated.xlsx"
+        workbook.save(path)
+        return path
+
+    def dated_plan(self, expected_month):
+        return self.write_json(
+            "plan.json",
+            {
+                "guards": {
+                    "protected_columns": ["B", "C"],
+                    "header_row": 1,
+                    "expected_cells": {"Prompts!A2": expected_month},
+                },
+                "updates": [{"sheet": "Prompts", "cell": "E2", "value": "Y"}],
+            },
+        )
+
+    def test_iso_string_guard_matches_a_datetime_cell(self):
+        book = self.make_dated_workbook()
+        plan = self.dated_plan("2026-08-01T00:00:00")
+        payload, _ = run_json(
+            "update_workbook.py", "--input", str(book),
+            "--output", str(self.tmp / "out.xlsx"), "--plan", str(plan),
+        )
+        self.assertEqual(payload["status"], "WRITE_VERIFIED", payload.get("errors"))
+        self.assertEqual([item["cell"] for item in payload["applied"]], ["E2"])
+
+    def test_a_genuinely_different_date_is_still_refused(self):
+        book = self.make_dated_workbook()
+        plan = self.dated_plan("2026-09-01T00:00:00")
+        payload, proc = run_json(
+            "update_workbook.py", "--input", str(book),
+            "--output", str(self.tmp / "out.xlsx"), "--plan", str(plan),
+        )
+        self.assertEqual(payload["status"], "PLAN_REJECTED")
+        self.assertEqual(payload["errors"][0]["code"], "PRECONDITION_MISMATCH")
+        self.assertEqual(proc.returncode, 3)

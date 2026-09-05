@@ -1,6 +1,6 @@
 # SEO Citation Automation — Production Architecture
 
-**Status:** Proposed architecture based on the validated pilot and locked decisions in `HANDOFF.md`.
+**Status:** Proposed architecture based on the validated pilot and locked decisions in `HANDOFF.md` (Part II, section 5).
 
 This document does not resolve open product or operating-policy questions. Items that require an operator decision are listed as decision gates and must not be inferred by the implementation.
 
@@ -781,7 +781,7 @@ The following questions remain unresolved and must be answered before the affect
 7. What exact Screencast URL, folder, privacy setting, and item-limit policy apply?
 8. May the persistent-context probe create and then manually remove one test Screencast upload?
 9. Which Python interpreter should the Node runner invoke in this workstation environment?
-10. Which workbook score and named-position rules apply to columns H and I of the pilot workbook? These rules are not defined in the handoff and must not be invented.
+10. ~~Which workbook score and named-position rules apply to columns H and I of the pilot workbook?~~ **RESOLVED** by DECISIONS.md decision 10: deterministic 0-3 scoring and rendered-answer-order positioning, with review required where the answer does not settle the question.
 11. For future multi-client operation, which client owns each local browser profile and may multiple clients use the same workstation at different times?
 12. May raw prompts, answers, screenshots, or workbooks ever leave the local execution plane?
 

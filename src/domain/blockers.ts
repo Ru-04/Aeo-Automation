@@ -15,6 +15,10 @@ export const BLOCKER_CODES = [
   "WRITE_PLAN_REJECTED",
   "WRITE_VALIDATION_FAILED",
   "UI_CONTRACT_CHANGED",
+  /** The platform exposes no positive marker for the selected model/mode, so the
+   * approved configuration cannot be verified. Distinct from UI_CONTRACT_CHANGED:
+   * the controls are present and readable, they simply do not state a selection. */
+  "MODEL_STATE_UNKNOWN",
   "MISSING_DURABLE_ARTIFACT",
   "BROWSER_SESSION_UNAVAILABLE",
   "OPERATOR_REVIEW_REQUIRED",

@@ -14,7 +14,11 @@ export class ChatGPTReadinessCapability implements ChatGPTReadinessProbe {
     page: ChatGPTDomPage,
     expectation: ChatGPTReadinessExpectation,
   ): Promise<ChatGPTReadinessResult> {
-    if (expectation.expectedModel.trim() === "" || expectation.expectedMode.trim() === "") {
+    const unpinned = expectation.modelPolicy === "UNPINNED_FREE_TIER";
+    if (
+      !unpinned &&
+      (expectation.expectedModel.trim() === "" || expectation.expectedMode.trim() === "")
+    ) {
       return {
         status: "BLOCKED",
         blocker: blocker(
@@ -76,6 +80,12 @@ export class ChatGPTReadinessCapability implements ChatGPTReadinessProbe {
         ),
       };
     }
+    // Under an explicit unpinned policy the model is neither selected nor
+    // verified, so the model control is not consulted at all. This account
+    // exposes no model name anywhere, and reading a control that states none
+    // could only produce a claim the operator did not approve. Authentication
+    // and availability above are still fully enforced.
+    if (unpinned) return { status: "READY" };
     const mode = await resolveOne(this.selectors, page, "mode.visible");
     if (mode === undefined) {
       return {

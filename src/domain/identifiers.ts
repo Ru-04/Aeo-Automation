@@ -1,6 +1,17 @@
 const SAFE_ID = /^[a-z0-9][a-z0-9_-]{2,63}$/u;
 
-export type IdentifierKind = "client" | "workspace" | "run" | "profile" | "plan" | "execution";
+export type IdentifierKind =
+  | "client"
+  | "workspace"
+  | "run"
+  | "profile"
+  | "plan"
+  | "execution"
+  // Remote-transport identities. They share the same opaque, lowercase shape so
+  // that every identifier crossing the API boundary is validated by one rule.
+  | "workbook"
+  | "job"
+  | "output";
 
 export function assertSafeId(value: string, kind: IdentifierKind): void {
   if (!SAFE_ID.test(value)) {

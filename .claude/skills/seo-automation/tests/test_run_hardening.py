@@ -11,6 +11,7 @@ reading, prompt hygiene, and the documented capture/platform procedures.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -172,8 +173,14 @@ class MultiLineCompetitorCells(TempCase):
         workbook.save(path)
         return path
 
-    def plan(self, updates) -> Path:
-        return self.write_json("plan.json", {"guards": {"protected_columns": ["B", "C"], "header_row": 1},
+    def plan(self, updates, expected=None) -> Path:
+        # expected_cells anchors the write to the approved Row ID cell; the digest
+        # form matches whether the source is xlsx (int 1) or CSV (text "1").
+        guard = expected if expected is not None else {
+            f"{updates[0]['sheet']}!A2": {"sha256": hashlib.sha256(b"1").hexdigest()}
+        }
+        return self.write_json("plan.json", {"guards": {"protected_columns": ["B", "C"], "header_row": 1,
+                                                        "expected_cells": guard},
                                              "updates": updates})
 
     def test_multiline_value_round_trips_exactly(self):

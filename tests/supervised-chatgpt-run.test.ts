@@ -167,3 +167,36 @@ test("adapter blockers propagate through the supervised command", async () => {
     fixture.cleanup();
   }
 });
+
+test("a per-execution profile that the operator did not confirm is blocked", async () => {
+  // The orchestrator opens `spec.profileId ?? plan.profileId`. Preflight must
+  // resolve the same value, or the operator confirms one profile on the command
+  // line while the run opens another.
+  const fixture = createExecutionFixture({ executionProfileId: "profile-two" });
+  try {
+    const result = await service(fixture).execute(request);
+    assert.equal(result.status, "BLOCKED");
+    if ("blocker" in result) {
+      assert.match(result.blocker.safeMessage, /profile this approved execution will open/i);
+    }
+    assert.equal(
+      fixture.browserSessions.opened.length,
+      0,
+      "no browser may open on a profile mismatch",
+    );
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("confirming the per-execution profile permits the run and leases that profile", async () => {
+  const fixture = createExecutionFixture({ executionProfileId: "profile-two" });
+  try {
+    const result = await service(fixture).execute({ ...request, profileId: "profile-two" });
+    assert.equal(result.status, "COMPLETED");
+    assert.equal(fixture.browserSessions.opened.length, 1);
+    assert.equal(fixture.browserSessions.opened[0]?.profileId, "profile-two");
+  } finally {
+    fixture.cleanup();
+  }
+});

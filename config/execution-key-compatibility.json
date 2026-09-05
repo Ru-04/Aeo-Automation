@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1",
+  "records": [
+    {
+      "workbookFingerprint": "4c6775fb0bd3deadb6c4e7b041538933ddd3606a8d87956c9f630de59017f017",
+      "sheet": "Sheet1",
+      "row": 5,
+      "platform": "chatgpt",
+      "promptSha256": "5823009df6d387068de6c01e3efceef7a248541ae863221df86ee38ac0eb79d6",
+      "legacyExecutionKey": "421c7cfc78c897d0e00138d812ed200af6aa5835c4a34ba057d48dae09283ed3",
+      "canonicalExecutionKey": "73e34687496a11b30c4834a95086fd96ea5e48adf0c95a9ea8ac8d8adecbbb7e",
+      "status": "COMPLETED",
+      "durableConversationUrl": "https://chatgpt.com/c/6a9010cf-14dc-83ee-8f64-c206eb1fc0df",
+      "resubmissionPermitted": false,
+      "reason": "Phase 6 pilot. Submitted exactly once on 2026-08-27 and accepted. The legacy key was derived from the placeholder prompt 'sha256:<digest>'; the canonical key is derived from the real prompt digest. Checkpoints, artifacts and the audit chain for the completed run are recorded under the legacy key and are not reassigned."
+    }
+  ]
+}

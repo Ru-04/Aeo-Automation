@@ -65,12 +65,23 @@ export class CompletionObserver {
     verdict: CompletionTrace["verdict"],
     reasons: readonly string[],
   ): CompletionTrace {
+    // Completion never rests on the stop control's absence alone: the quorum
+    // also requires stable text, a stable scroller, a terminal affordance and a
+    // settled citation state. When the control was never observed at all the
+    // verdict still stands on those, but the trace says so rather than implying
+    // the generation lifecycle was watched end to end.
+    const generationSignalObserved = observations.some(
+      (observation) => observation.generationSignalObserved,
+    );
     return immutableClone({
       schemaVersion: "1",
       policyVersion: policy.version,
       samples: observations,
       verdict,
-      reasons,
+      reasons: generationSignalObserved
+        ? reasons
+        : [...reasons, "generation control was never observed; evidence strength is degraded"],
+      evidenceStrength: generationSignalObserved ? "FULL" : "DEGRADED_NO_GENERATION_SIGNAL",
     });
   }
 }

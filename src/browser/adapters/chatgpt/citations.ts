@@ -12,35 +12,52 @@ export class ChatGPTCitationExtractionCapability implements ChatGPTCitationExtra
   public constructor(private readonly selectors: SelectorRegistry) {}
 
   public async extract(page: ChatGPTDomPage): Promise<CitationExtraction> {
-    const answer = await this.selectors.resolve(page, "answer.container");
+    const answer = await this.selectors.resolve<ChatGPTDomElement>(page, "answer.container");
     if (answer.status !== "RESOLVED") {
       return {
         state: "UNKNOWN",
         links: [],
+        answerText: "",
         reason: "ChatGPT answer container could not be established before citation extraction",
       };
     }
-    const citations = await this.selectors.resolve<ChatGPTDomElement>(page, "citation.pill");
-    if (citations.status === "ABSENT") return { state: "ABSENT", links: [] };
-    if (citations.status !== "RESOLVED") {
-      return {
-        state: "UNKNOWN",
-        links: [],
-        reason: "ChatGPT citation controls could not be positively established",
-      };
-    }
+    // The answer body travels with the citations: competitor classification reads
+    // the prose, and separating the two reads risks pairing an answer with a
+    // different turn's citations.
+    const answerText = (await answer.value.candidates.at(-1)?.text()) ?? "";
+    // Pills first, then inline answer links. Order matters: the citation rules
+    // require first-occurrence order, and pills are the primary citation
+    // surface. Normalised duplicates collapse, so a source cited both as a pill
+    // and inline is recorded once, at its first position.
     const links: CitationLink[] = [];
-    for (const citation of citations.value.candidates) {
-      const link = await linkFrom(citation);
-      if (link === undefined) {
+    const seen = new Set<string>();
+    for (const semantic of ["citation.pill", "citation.answer-link"] as const) {
+      const resolved = await this.selectors.resolve<ChatGPTDomElement>(page, semantic);
+      if (resolved.status === "ABSENT") continue;
+      if (resolved.status !== "RESOLVED") {
         return {
           state: "UNKNOWN",
           links: [],
-          reason: "A rendered ChatGPT citation pill did not expose a link",
+          answerText,
+          reason: "ChatGPT citation controls could not be positively established",
         };
       }
-      links.push(link);
+      for (const candidate of resolved.value.candidates) {
+        const link = await linkFrom(candidate);
+        if (link === undefined) {
+          return {
+            state: "UNKNOWN",
+            links: [],
+            answerText,
+            reason: "A rendered ChatGPT citation did not expose a link",
+          };
+        }
+        if (seen.has(link.href)) continue;
+        seen.add(link.href);
+        links.push(link);
+      }
     }
-    return { state: "PRESENT", links: Object.freeze(links) };
+    if (links.length === 0) return { state: "ABSENT", links: [], answerText };
+    return { state: "PRESENT", links: Object.freeze(links), answerText };
   }
 }
