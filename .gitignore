@@ -69,6 +69,10 @@ config/runtime.*.json
 secrets.json
 secrets.*.json
 *.secrets.json
+# ...except the shape-only template. It holds empty strings and is what the
+# deployment README tells the operator to copy; `secrets.*.json` was matching
+# it, so it was silently absent from every release package.
+!deploy/windows/secrets.template.json
 *.pem
 *.key
 *.p12
