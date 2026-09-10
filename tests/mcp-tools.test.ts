@@ -275,7 +275,20 @@ test("the full local workflow maps onto the service and never leaks prompt text"
     const plan = (await fixture.call("create_run_plan", {
       workbookId: uploaded.workbookId,
       targetHostname: "totalimageworks.com",
-    })) as { planId: string; revision: number; planHash: string };
+    })) as {
+      planId: string;
+      revision: number;
+      planHash: string;
+      plannedRows: readonly Record<string, unknown>[];
+      proposedPilot: Record<string, unknown>;
+    };
+
+    assert.equal(typeof plan.proposedPilot, "object");
+    assert.deepEqual(
+      plan.proposedPilot,
+      plan.plannedRows[0],
+      "a repeated pilot reference must be serialized as data, not mistaken for a cycle",
+    );
 
     const approved = (await fixture.call("approve_run_plan", {
       planId: plan.planId,
@@ -454,12 +467,29 @@ test("status reports a queued job as unclaimed and never as executed", async () 
     const status = (await fixture.call("get_run_status", { jobId: pilot.jobId })) as {
       state: string;
       stateReason?: string;
-      executions: unknown[];
+      executions: {
+        executionKey: string;
+        row: number;
+        rowId?: string;
+        platform: string;
+        state: string;
+        completedStages: unknown[];
+        nextStage?: string;
+      }[];
       outputs: unknown[];
     };
     assert.equal(status.state, "QUEUED");
     assert.match(String(status.stateReason), /no worker|has not been claimed/iu);
-    assert.deepEqual(status.executions, [], "no stage progress is invented for an unclaimed job");
+    assert.equal(status.executions.length, 1);
+    assert.deepEqual(status.executions[0], {
+      executionKey: status.executions[0]!.executionKey,
+      row: 2,
+      rowId: "P1",
+      platform: "chatgpt",
+      state: "QUEUED",
+      completedStages: [],
+      nextStage: "READY",
+    });
     assert.deepEqual(status.outputs, []);
   } finally {
     fixture.cleanup();

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { STANDARD_WORKBOOK_LAYOUT } from "../src/domain/workbook.js";
+
 import { WorkbookRowPlanner } from "../src/application/workbook-row-planner.js";
 import {
   reconcileExecution,
@@ -239,6 +241,7 @@ test("prompt text never crosses the Python boundary", async () => {
     sheet: "Sheet1",
     row: 5,
     outputFields: ["citation"],
+    layout: STANDARD_WORKBOOK_LAYOUT,
     outputs: { citation: "Y", targetUrls: [], competitors: [] },
     rowGuard: {
       sheet: "Sheet1",

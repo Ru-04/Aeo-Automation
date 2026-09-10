@@ -227,6 +227,27 @@ const entries: readonly VersionedSelectorEntry[] = [
     lastValidatedObservation: observation,
   },
   {
+    // The control that expands the collapsed navigation rail.
+    //
+    // Measured on the live page: with the rail collapsed the sidebar renders
+    // zero `a[href^='/app/']` entries, and with it expanded, fourteen. The
+    // history diff therefore saw nothing to compare on every run, whatever the
+    // account actually contained.
+    //
+    // Both "Open sidebar" and "Close sidebar" exist in the DOM at once, so this
+    // is deliberately EXACTLY_ONE: the registry filters to visible candidates
+    // first, which makes resolution idempotent. Expanded, this control is
+    // hidden, nothing resolves, and nothing is clicked -- an already-open
+    // sidebar is never toggled shut.
+    semantic: "history.expand",
+    primary: "button[aria-label='Open sidebar' i]",
+    fallbacks: ["button[aria-label*='Open sidebar' i]"],
+    cardinality: "EXACTLY_ONE",
+    absence: "VALID_ABSENCE",
+    adapterVersion: GEMINI_ADAPTER_VERSION,
+    lastValidatedObservation: observation,
+  },
+  {
     // Zero matches while signed out, which is the correct signed-out state.
     semantic: "history.entry",
     primary: "a[href^='/app/']",

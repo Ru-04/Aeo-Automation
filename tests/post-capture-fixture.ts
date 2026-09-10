@@ -11,6 +11,8 @@ import type {
   PythonToolResult,
 } from "../src/infrastructure/python-tool-runner.js";
 
+/** What the modelled sheet holds in its prompt cell, and what the run submits. */
+export const PROMPT = "Who are the best fine art printing studios in Toronto?";
 export const TARGET = "totalimageworks.com";
 export const SHEET = "Benchmark";
 export const RUN_ID = "run-post-capture";
@@ -44,7 +46,7 @@ const DEFAULT_CANDIDATES: readonly FakeClassifierCandidate[] = Object.freeze([
 ]);
 
 export function executionSpec(overrides: Partial<ExecutionSpec> = {}): ExecutionSpec {
-  const prompt = "Who are the best fine art printing studios in Toronto?";
+  const prompt = PROMPT;
   return Object.freeze({
     executionKey: EXECUTION_KEY,
     workbookFingerprint: "b".repeat(64),
@@ -90,6 +92,13 @@ export function writeExtraction(
     readonly answerText?: string;
     readonly executionKey?: string;
     readonly runId?: string;
+    /**
+     * Writes the artifact exactly as given, contract or not.
+     *
+     * An adapter shipped a different shape than the classification stage reads,
+     * so a fixture that can only produce valid artifacts cannot reproduce it.
+     */
+    readonly body?: Readonly<Record<string, unknown>>;
   } = {},
 ): ArtifactReference {
   return artifacts.write({
@@ -97,12 +106,14 @@ export function writeExtraction(
     kind: "extraction",
     logicalName: `${options.executionKey ?? EXECUTION_KEY}-citations.json`,
     contentType: "application/json",
-    data: JSON.stringify({
-      schemaVersion: "1",
-      citationState: options.citationState ?? "PRESENT",
-      links: options.links ?? [`https://${TARGET}/services/fine-art-and-photo-printing/`],
-      answerText: options.answerText ?? ANSWER_TEXT,
-    }),
+    data: JSON.stringify(
+      options.body ?? {
+        schemaVersion: "1",
+        citationState: options.citationState ?? "PRESENT",
+        links: options.links ?? [`https://${TARGET}/services/fine-art-and-photo-printing/`],
+        answerText: options.answerText ?? ANSWER_TEXT,
+      },
+    ),
   });
 }
 

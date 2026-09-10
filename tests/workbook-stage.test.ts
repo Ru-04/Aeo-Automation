@@ -16,7 +16,14 @@ import { ArtifactRepository } from "../src/persistence/artifact-repository.js";
 import { OutputRepository } from "../src/persistence/output-repository.js";
 import { createTestLayout, type TestLayout } from "./test-layout.js";
 import { FakeWorkbookTools } from "./fake-workbook-tools.js";
-import { EXECUTION_KEY, RUN_ID, SHEET, TARGET, stageContext } from "./post-capture-fixture.js";
+import {
+  EXECUTION_KEY,
+  PROMPT,
+  RUN_ID,
+  SHEET,
+  TARGET,
+  stageContext,
+} from "./post-capture-fixture.js";
 
 /**
  * The fingerprint is the source file's real digest, not an invented constant.
@@ -105,7 +112,7 @@ function persist(
 test("an approved execution writes a new copy and verifies it cell by cell", async () => {
   const fixture = createTestLayout();
   try {
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts, outputs } = harness(fixture, tools);
     const classification = writeClassification(artifacts);
 
@@ -176,7 +183,7 @@ test("a stale row guard stops the write rather than writing positionally", async
     // The guard the plan carries is read from the source, but the row has since
     // changed platform. The writer compares expected_cells against the live row
     // and refuses, which is what stops a positional write.
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts, outputs } = harness(fixture, tools);
     const classification = writeClassification(artifacts);
     tools.mutateRowAfterGuardRead({ C: "Perplexity" });
@@ -219,7 +226,7 @@ test("a plan the writer refuses leaves nothing written and no output registered"
 test("a citation under review is never written as Y or N", async () => {
   const fixture = createTestLayout();
   try {
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts } = harness(fixture, tools);
     const classification = writeClassification(artifacts, {
       citation: null,
@@ -245,6 +252,7 @@ test("a read-back mismatch is a typed failure and never registers the output", a
   try {
     const tools = new FakeWorkbookTools({
       sourceFingerprint: FINGERPRINT,
+      promptCellValue: PROMPT,
       // The copy reads back a different citation than was intended.
       readBackOverrides: { J: "N" },
     });
@@ -287,6 +295,7 @@ test("a protected column disturbed in the copy fails verification", async () => 
   try {
     const tools = new FakeWorkbookTools({
       sourceFingerprint: FINGERPRINT,
+      promptCellValue: PROMPT,
       outputProtectedOverrides: { C: "Gemini" },
     });
     const { stage, artifacts, outputs } = harness(fixture, tools);
@@ -312,7 +321,7 @@ test("a protected column disturbed in the copy fails verification", async () => 
 test("a source workbook modified after the write fails verification", async () => {
   const fixture = createTestLayout();
   try {
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts, sourcePath, outputs } = harness(fixture, tools);
     const classification = writeClassification(artifacts);
 
@@ -339,7 +348,7 @@ test("a source workbook modified after the write fails verification", async () =
 test("WRITTEN refuses to run without this execution's classification", async () => {
   const fixture = createTestLayout();
   try {
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts } = harness(fixture, tools);
     // A classification belonging to a different execution must not be adopted.
     const foreign = artifacts.write({
@@ -367,7 +376,7 @@ test("WRITTEN refuses to run without this execution's classification", async () 
 test("a scope requiring a share URL will not write without one", async () => {
   const fixture = createTestLayout();
   try {
-    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT });
+    const tools = new FakeWorkbookTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
     const { stage, artifacts } = harness(fixture, tools);
     const classification = writeClassification(artifacts);
 

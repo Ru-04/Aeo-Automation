@@ -216,6 +216,27 @@ test("multiple new history entries stop for review rather than guessing", async 
   assert.deepEqual(page.submit.clicks, []);
 });
 
+test("multiple apparent history candidates recover only the one exact prompt and answer", async () => {
+  const second = "/c/7b1020cf-24dc-83ee-8f64-c206eb1fc0df";
+  const page = submittedPage([]);
+  page.setHistory([second, REAL_PATH]);
+  page.conversations.set(second, { turns: ["an unrelated earlier prompt"], answer: true });
+  page.conversations.set(REAL_PATH, { turns: ["Approved prompt"], answer: true });
+
+  const identity = await new ChatGPTConversationCapability(
+    selectors,
+    2,
+    0,
+    0,
+    0,
+  ).awaitDurableIdentity(page, conversationIdentity([]), "Approved prompt");
+
+  assert.equal(identity.state, "DURABLE_IDENTITY_RECOVERED");
+  assert.equal(identity.conversationId, REAL_ID);
+  assert.equal(identity.candidatesConsidered, 2);
+  assert.deepEqual(page.submit.clicks, [], "history reconciliation must never submit");
+});
+
 test("a recovered conversation must hold exactly one matching user turn", async () => {
   const page = submittedPage([]);
   page.setHistory([REAL_PATH]);

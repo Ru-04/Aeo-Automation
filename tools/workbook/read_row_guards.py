@@ -31,7 +31,13 @@ SCHEMA_VERSION = "1.0.0"
 
 # The prompt column is never emitted. Callers already hold the approved prompt
 # in the RunPlan and hash it themselves.
-FORBIDDEN_COLUMNS = frozenset({"G"})
+#
+# Which column that is belongs to the workbook, not to this tool: G is the
+# standard workbook's prompt column, and assuming it for every layout is what
+# let a run read prompt text out of a sheet that keeps it elsewhere. The caller
+# names it with --prompt-column and G remains the default only so an existing
+# invocation keeps its current meaning.
+DEFAULT_PROMPT_COLUMN = "G"
 COLUMN_RE = re.compile(r"^[A-Z]{1,3}$")
 
 
@@ -61,6 +67,11 @@ def main() -> None:
     parser.add_argument("--sheet", required=True)
     parser.add_argument("--rows", required=True, help="Comma-separated 1-based row numbers.")
     parser.add_argument("--columns", required=True, help="Comma-separated column letters.")
+    parser.add_argument(
+        "--prompt-column",
+        default=DEFAULT_PROMPT_COLUMN,
+        help="Column holding prompt text. Never emitted, whatever --columns asks for.",
+    )
     args = parser.parse_args()
 
     path = args.input.resolve()
@@ -69,11 +80,14 @@ def main() -> None:
     if path.suffix.lower() not in {".xlsx", ".xlsm"}:
         fail(2, "Supported inputs: .xlsx, .xlsm")
 
+    prompt_column = str(args.prompt_column).strip().upper()
+    if not COLUMN_RE.fullmatch(prompt_column):
+        fail(2, f"Invalid --prompt-column: {args.prompt_column}")
     columns = [column.upper() for column in parse_list(args.columns, "--columns")]
     for column in columns:
         if not COLUMN_RE.fullmatch(column):
             fail(2, f"Invalid column letter: {column}")
-        if column in FORBIDDEN_COLUMNS:
+        if column == prompt_column:
             fail(2, f"Column {column} holds prompt text and is never emitted")
 
     rows: list[int] = []

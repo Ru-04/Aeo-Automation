@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
+import { recoveredConversationUrlFrom } from "../src/application/execution-orchestrator.js";
+import { ArtifactRepository } from "../src/persistence/artifact-repository.js";
+import type { ArtifactReference } from "../src/domain/artifacts.js";
+import { createTestLayout } from "./test-layout.js";
+
 import {
   LockConflictError,
   acquireWorkstationLock,
@@ -126,6 +131,33 @@ test("timeout remains human-clearable and does not trigger a blind retry", async
   }
 });
 
+test("an explicit resume may re-attempt the human-clearable stage but an ordinary replay may not", async () => {
+  const fixture = createExecutionFixture({
+    scenario: { type: "TIMEOUT", stage: "READY" },
+  });
+  try {
+    const first = await fixture.orchestrator.execute(request);
+    assert.equal(first.status, "OPERATOR_REVIEW");
+    assert.equal(fixture.adapter.calls.filter((call) => call.stage === "READY").length, 1);
+
+    await fixture.orchestrator.execute(request);
+    assert.equal(
+      fixture.adapter.calls.filter((call) => call.stage === "READY").length,
+      1,
+      "replaying the original job must not clear a human blocker",
+    );
+
+    await fixture.orchestrator.execute({ ...request, resumeHumanClearable: true });
+    assert.equal(
+      fixture.adapter.calls.filter((call) => call.stage === "READY").length,
+      2,
+      "a separately authorized resume may re-check the blocked stage",
+    );
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("duplicate response is a non-retryable failed execution", async () => {
   const fixture = createExecutionFixture({
     scenario: { type: "DUPLICATE_RESPONSE", stage: "EXTRACTED" },
@@ -202,6 +234,121 @@ test("unavailable initial browser session requires operator intervention", async
     assert.equal(result.status, "OPERATOR_REVIEW");
     assert.equal(result.state.lastBlocker?.code, "BROWSER_SESSION_UNAVAILABLE");
     assert.equal(fixture.adapter.calls.length, 0);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+/* ------------------------- conversation recovery -------------------------- */
+
+test("the conversation address is recovered from the SUBMITTED record, not the armed one", () => {
+  const fixture = createTestLayout();
+  try {
+    const artifacts = new ArtifactRepository(fixture.layout);
+    const armed = artifacts.write({
+      runId: "run-recovery",
+      kind: "submission-observation",
+      logicalName: "exec-one-armed.json",
+      contentType: "application/json",
+      // Where the prompt was typed: the platform's home page, not a conversation.
+      data: JSON.stringify({ conversationUrl: "https://www.perplexity.ai/" }),
+    });
+    const submitted = artifacts.write({
+      runId: "run-recovery",
+      kind: "submission-observation",
+      logicalName: "exec-one-submitted.json",
+      contentType: "application/json",
+      data: JSON.stringify({
+        conversationUrl: "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809",
+      }),
+    });
+
+    const events = [
+      {
+        executionKey: "exec-one",
+        stage: "SUBMISSION_ARMED",
+        disposition: "COMPLETED",
+        artifact: armed,
+      },
+      {
+        executionKey: "exec-one",
+        stage: "SUBMITTED",
+        disposition: "COMPLETED",
+        artifact: submitted,
+      },
+    ] as never;
+
+    assert.equal(
+      recoveredConversationUrlFrom(events, "exec-one", artifacts),
+      "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809",
+    );
+    // Selected by stage, not by position: an arming recorded after the
+    // submission -- a re-arm on retry -- must not displace it.
+    const reordered = [
+      {
+        executionKey: "exec-one",
+        stage: "SUBMITTED",
+        disposition: "COMPLETED",
+        artifact: submitted,
+      },
+      {
+        executionKey: "exec-one",
+        stage: "SUBMISSION_ARMED",
+        disposition: "COMPLETED",
+        artifact: armed,
+      },
+    ] as never;
+    assert.equal(
+      recoveredConversationUrlFrom(reordered, "exec-one", artifacts),
+      "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809",
+    );
+
+    // Another execution's submission is never borrowed.
+    assert.equal(recoveredConversationUrlFrom(events, "exec-two", artifacts), undefined);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("an unusable recorded address is reported as absent rather than guessed at", () => {
+  const fixture = createTestLayout();
+  try {
+    const artifacts = new ArtifactRepository(fixture.layout);
+    const write = (data: unknown): ArtifactReference =>
+      artifacts.write({
+        runId: "run-recovery",
+        kind: "submission-observation",
+        logicalName: `exec-${String(Math.random()).slice(2)}.json`,
+        contentType: "application/json",
+        data: JSON.stringify(data),
+      });
+    const eventsFor = (artifact: ArtifactReference): never =>
+      [
+        { executionKey: "exec-one", stage: "SUBMITTED", disposition: "COMPLETED", artifact },
+      ] as never;
+
+    // Plain HTTP is refused: evidence must not be fetched over an unprotected
+    // address, and a downgrade is a signal in itself.
+    assert.equal(
+      recoveredConversationUrlFrom(
+        eventsFor(write({ conversationUrl: "http://www.perplexity.ai/search/x" })),
+        "exec-one",
+        artifacts,
+      ),
+      undefined,
+    );
+    assert.equal(
+      recoveredConversationUrlFrom(
+        eventsFor(write({ conversationUrl: 42 })),
+        "exec-one",
+        artifacts,
+      ),
+      undefined,
+    );
+    assert.equal(
+      recoveredConversationUrlFrom(eventsFor(write({})), "exec-one", artifacts),
+      undefined,
+    );
   } finally {
     fixture.cleanup();
   }

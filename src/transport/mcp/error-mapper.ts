@@ -56,6 +56,12 @@ const APPLICATION_CATEGORIES: Readonly<Record<SeoAutomationErrorCode, McpErrorCa
     // Configuration the operator must supply; no remote action helps.
     SCOPE_DEPENDENCY_UNAVAILABLE: "NOT_READY",
     PROFILE_NOT_REGISTERED: "NOT_READY",
+    // The plan predates the recorded scope. Re-planning is the fix, and it is
+    // something the caller can do, so this is a precondition rather than a
+    // readiness problem the operator has to resolve for them.
+    PLAN_SCOPE_MISSING: "PRECONDITION_FAILED",
+    // The caller can fix this by naming the target's display names explicitly.
+    TARGET_NAMES_AMBIGUOUS: "INVALID_REQUEST",
     // The request was understood but describes nothing runnable.
     NO_ELIGIBLE_ROWS: "INVALID_REQUEST",
     PLANNING_CONFIGURATION_ERROR: "INVALID_REQUEST",

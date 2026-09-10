@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1",
+  "workspaceDir": "C:/SeoAutomation/data",
+  "directories": {
+    "input": "input",
+    "output": "output",
+    "runs": "runs",
+    "artifacts": "artifacts",
+    "profiles": "profiles"
+  },
+  "profile": {
+    "probeProfileId": "phase0-session-retention"
+  },
+  "browser": {
+    "headed": true,
+    "launchTimeoutMs": 30000
+  },
+  "python": {
+    "command": "python",
+    "args": [
+      "--version"
+    ],
+    "timeoutMs": 5000
+  },
+  "screencast": {
+    "enabled": true,
+    "profileId": "screencast-profile",
+    "verificationUrl": "https://app.screencast.com/myprofile",
+    "folderUrl": "https://app.screencast.com/folder/6d0TGNWxpv5ak",
+    "folderName": "seo-test",
+    "allowedHosts": [
+      "screencast.com"
+    ],
+    "privacyPolicy": "PUBLIC_LINK",
+    "uploadTimeoutMs": 120000,
+    "maximumArtifactBytes": 26214400
+  },
+  "mcp": {
+    "host": "127.0.0.1",
+    "port": 3000,
+    "maximumRequestBytes": 8388608,
+    "maximumResponseBytes": 8388608,
+    "staticBearer": {
+      "tokenDigest": "${env:SEO_MCP_STATIC_TOKEN_DIGEST}",
+      "tokenVersion": 2,
+      "principalId": "shared-operator",
+      "clientId": "user",
+      "workspaceId": "main",
+      "scopes": [
+        "seo:inspect",
+        "seo:plan",
+        "seo:approve",
+        "seo:execute",
+        "seo:status",
+        "seo:download"
+      ]
+    },
+    "publicEndpoint": {
+      "resourceUri": "https://REPLACE-ME.example.com/mcp",
+      "allowedHosts": [
+        "REPLACE-ME.example.com",
+        "127.0.0.1",
+        "localhost"
+      ]
+    },
+    "rateLimits": {
+      "requestsPerMinutePerPrincipal": 120,
+      "statusPollsPerMinutePerPrincipal": 30,
+      "unauthenticatedRequestsPerMinute": 60,
+      "queuedJobsPerPrincipal": 3,
+      "queuedJobsGlobal": 5,
+      "maximumWorkbookBytes": 8388608,
+      "requestTimeoutMs": 30000,
+      "shutdownGraceMs": 5000
+    }
+  },
+  "queue": {
+    "databasePath": "runs/queue.db",
+    "claimLeaseMs": 60000,
+    "busyTimeoutMs": 5000,
+    "operatorWaitHoldsSlot": false
+  },
+  "versions": {
+    "nodeMinimumMajor": 22,
+    "nodeMaximumMajorExclusive": 25,
+    "playwright": "1.62.1",
+    "typescript": "5.9.2"
+  }
+}

@@ -3,6 +3,11 @@ import type { ClaimableJobQueue, ClaimedJobRecord } from "../persistence/sqlite-
 import type { WorkspaceContextProvider } from "../application/workspace-context.js";
 import type { Principal, PrincipalScope } from "../domain/principal.js";
 import type { JobState } from "../domain/jobs.js";
+import type { ApprovedRunPlan } from "../domain/run-plan.js";
+import { requirePlanScope } from "../domain/run-plan.js";
+import { taskScopeDefinition } from "../application/task-scope.js";
+import type { ScopeDependency } from "../domain/task-scope.js";
+import type { WorkspaceContext } from "../application/workspace-context.js";
 
 /**
  * Rebuilds the Principal a job runs as, from stored identity only.
@@ -36,6 +41,15 @@ export interface JobExecutionHandlerDependencies {
   readonly workspaces: WorkspaceContextProvider;
   readonly identity: WorkerIdentityResolver;
   readonly owner: string;
+  /**
+   * Capabilities supplied by the worker composition root rather than by a
+   * workspace record. Profiles and target names are checked from the approved
+   * plan below; evidence hosting and workbook writing depend on the process
+   * that is about to execute it.
+   */
+  readonly workstationDependencyAvailable: (
+    dependency: Extract<ScopeDependency, "SCREENCAST" | "WORKBOOK_WRITE">,
+  ) => boolean;
   /** Injected in tests so a heartbeat does not need real time. */
   readonly now?: () => Date;
 }
@@ -57,6 +71,14 @@ export interface JobExecutionOutcome {
  */
 export class JobExecutionHandler {
   public constructor(private readonly dependencies: JobExecutionHandlerDependencies) {}
+
+  private unmetScopeDependencies(plan: ApprovedRunPlan, context: WorkspaceContext): string[] {
+    return unmetScopeDependenciesFor(
+      plan,
+      context,
+      this.dependencies.workstationDependencyAvailable,
+    );
+  }
 
   public async run(job: ClaimedJobRecord): Promise<JobExecutionOutcome> {
     const { queue, owner } = this.dependencies;
@@ -80,8 +102,9 @@ export class JobExecutionHandler {
     // The approved plan and the workbook are re-validated here rather than
     // trusted from the job row: both may have changed since the job was queued.
     let planHashMatches: boolean;
+    let plan: ApprovedRunPlan;
     try {
-      const plan = context.runPlans.loadApproved(job.planId, job.revision);
+      plan = context.runPlans.loadApproved(job.planId, job.revision);
       planHashMatches = plan.approval.planHash === job.planHash;
       const workbook = context.workbooks.get(job.workbookId);
       if (workbook === undefined || workbook.fingerprint !== job.workbookFingerprint) {
@@ -134,6 +157,32 @@ export class JobExecutionHandler {
       }
     }
 
+    // The last gate before anything opens a browser.
+    //
+    // Everything above re-validated what the job says about itself; this asks
+    // whether the workstation can actually satisfy what the plan was approved
+    // for. It runs here, after cancellation, plan load, hash and fingerprint,
+    // because it is the most expensive check and the least likely to fail --
+    // and it runs before `runtime.execute` because after SUBMITTED a missing
+    // dependency has already cost a prompt that can never be resubmitted.
+    const unmet = this.unmetScopeDependencies(plan, context);
+    if (unmet.length > 0) {
+      queue.transition({
+        jobId: job.jobId,
+        to: "REVIEW_REQUIRED",
+        // Dependency names only. They are fixed vocabulary, not configuration.
+        reason: `The approved task scope requires something this workstation cannot provide: ${unmet.join(
+          ", ",
+        )}. No browser was opened. Resolve it and resume the job.`,
+        actor: owner,
+      });
+      return {
+        jobId: job.jobId,
+        finalState: "REVIEW_REQUIRED",
+        reason: "scope dependency unavailable",
+      };
+    }
+
     queue.transition({
       jobId: job.jobId,
       to: "RUNNING",
@@ -150,6 +199,7 @@ export class JobExecutionHandler {
         planHash: job.planHash,
         workbookId: job.workbookId,
         executionKeys: job.executionKeys,
+        resumeHumanClearable: job.kind === "RESUME" && job.resumesJobId !== undefined,
         // Stable per execution and derived from the job, so a resume replays the
         // same checkpoint history rather than starting a new one.
         runIdFor: (executionKey) => runIdFor(job, executionKey),
@@ -213,6 +263,59 @@ export class JobExecutionHandler {
  * original job's identity rather than minting a new one, which is what makes its
  * checkpoints, and therefore its submission history, visible to the resume.
  */
+/**
+ * Scope dependencies this workstation cannot satisfy for this plan.
+ *
+ * Reads the plan's own frozen scope. Reading a process-wide policy instead is
+ * exactly the defect this replaces: the worker's policy carried no target names
+ * and a scope nobody had approved, so it could neither confirm nor deny what the
+ * plan actually needed.
+ *
+ * A plan with no recorded scope reports `PLAN_SCOPE_MISSING` rather than being
+ * waved through. Executing it would mean inventing the terms it runs under.
+ */
+function unmetScopeDependenciesFor(
+  plan: ApprovedRunPlan,
+  context: WorkspaceContext,
+  workstationDependencyAvailable: (
+    dependency: Extract<ScopeDependency, "SCREENCAST" | "WORKBOOK_WRITE">,
+  ) => boolean,
+): string[] {
+  let scope;
+  try {
+    scope = requirePlanScope(plan);
+  } catch {
+    return ["PLAN_SCOPE_MISSING"];
+  }
+  const unmet: string[] = [];
+  for (const dependency of taskScopeDefinition(scope.taskScope).dependencies) {
+    switch (dependency) {
+      case "TARGET_NAMES":
+        if (scope.targetDisplayNames.length === 0) unmet.push(dependency);
+        break;
+      case "PLATFORM_PROFILE": {
+        const missing = [
+          ...new Set(plan.executions.map((spec) => spec.profileId ?? plan.profileId)),
+        ].filter((profileId) => context.profiles.get(profileId) === undefined);
+        if (missing.length > 0) unmet.push(dependency);
+        break;
+      }
+      case "SCREENCAST":
+      case "WORKBOOK_WRITE":
+        if (!workstationDependencyAvailable(dependency)) unmet.push(dependency);
+        break;
+      default: {
+        // Compile-time exhaustive and runtime fail-closed. If persisted data or
+        // a future build introduces a dependency this worker does not know how
+        // to establish, it must never be ignored before browser execution.
+        const unknown: never = dependency;
+        unmet.push(String(unknown));
+      }
+    }
+  }
+  return unmet;
+}
+
 export function runIdFor(
   job: { readonly jobId: string; readonly resumesJobId?: string },
   executionKey: string,

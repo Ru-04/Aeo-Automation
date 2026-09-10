@@ -85,6 +85,13 @@ export interface GeminiAdapterConfiguration {
   readonly completionPollIntervalMs?: number;
   readonly durableIdentityPolls?: number;
   readonly durableIdentityPollIntervalMs?: number;
+  /**
+   * How many times the history diff is sampled once the address bar has not
+   * settled. Previously it was sampled exactly once, at the end.
+   */
+  readonly durableIdentityHistoryPolls?: number;
+  /** Reads used to let the conversation list settle before it is trusted. */
+  readonly historySettlePolls?: number;
   readonly freshConversationSettleMs?: number;
   readonly submissionObservationPolls?: number;
   readonly submissionObservationPollIntervalMs?: number;
@@ -327,7 +334,7 @@ export class GeminiPlatformAdapter implements StageExecutor {
     return {
       conversationUrl: page.url(),
       baselineUserTurnCount: turns.length,
-      historyBaseline: await this.#conversationLinks(page),
+      historyBaseline: await this.#settledConversationLinks(page),
     };
   }
 
@@ -659,14 +666,38 @@ export class GeminiPlatformAdapter implements StageExecutor {
       if (poll < polls) await page.wait(interval);
     }
 
+    // The address bar never settled. Fall back to history, sampled repeatedly
+    // rather than once.
+    //
+    // The URL used to get every one of the polls above and history exactly one
+    // look, at the moment the budget ran out. Gemini commonly writes the history
+    // entry as the answer streams, so a conversation appearing a second later
+    // was missed permanently and the execution was refused attribution it could
+    // have had. Sampling repeatedly applies the *same* test more often; it never
+    // relaxes it -- exactly one new conversation, exactly one user turn, and the
+    // turn's text equal to the approved prompt are all still required below.
     const baseline = new Set(conversation.historyBaseline);
-    const candidates = (await this.#conversationLinks(page)).filter((path) => !baseline.has(path));
+    const historyPolls = this.#configuration.durableIdentityHistoryPolls ?? polls;
+    let candidates: readonly string[] = Object.freeze([]);
+    let linksSeen = 0;
+    for (let attempt = 1; attempt <= historyPolls; attempt += 1) {
+      const links = await this.#settledConversationLinks(page);
+      linksSeen = links.length;
+      candidates = links.filter((path) => !baseline.has(path));
+      if (candidates.length > 0) break;
+      if (attempt < historyPolls) await page.wait(interval);
+    }
     if (candidates.length === 0) {
       return {
         state: "DURABLE_IDENTITY_UNRESOLVED",
         polls,
+        // What was actually observed, so the next unresolved case is
+        // diagnosable from the artifact instead of needing a re-run. An
+        // execution that reaches here has already spent its submission.
         reason:
-          "No conversation appeared in history that was not already present before submission",
+          `No conversation appeared in history that was not already present before submission ` +
+          `(history entries visible: ${String(linksSeen)}, baseline: ${String(baseline.size)}, ` +
+          `address bar: ${page.url()})`,
         candidatesConsidered: 0,
       };
     }
@@ -715,10 +746,23 @@ export class GeminiPlatformAdapter implements StageExecutor {
     page: PlatformDomPage,
   ): Promise<StageExecutionResult> {
     const durable = this.#durable.get(context.executionKey);
+    if (durable === undefined) {
+      // No identity at all, which happens when SUBMITTED ran in a different
+      // process: a resume replays it from its checkpoint rather than executing
+      // it, so this map -- which only SUBMITTED writes -- is empty.
+      //
+      // This used to fall through and read whatever answer the page happened to
+      // show. The guard below was therefore only ever in force within the
+      // process that submitted; across a resume it silently did not apply. An
+      // absent identity is not a passed check, so it stops here.
+      return this.#review(
+        "Gemini conversation identity is unavailable in this process; the answer cannot be " +
+          "attributed to this execution without re-establishing it",
+      );
+    }
     if (
-      durable !== undefined &&
-      (durable.state === "DURABLE_IDENTITY_AMBIGUOUS" ||
-        durable.state === "DURABLE_IDENTITY_UNRESOLVED")
+      durable.state === "DURABLE_IDENTITY_AMBIGUOUS" ||
+      durable.state === "DURABLE_IDENTITY_UNRESOLVED"
     ) {
       return this.#review(
         `Gemini conversation identity is ${durable.state}; the answer cannot be attributed to this execution`,
@@ -925,6 +969,43 @@ export class GeminiPlatformAdapter implements StageExecutor {
 
   async #userTurns(page: PlatformDomPage): Promise<readonly PlatformDomElement[] | undefined> {
     return this.#resolveAll(page, "user.turn");
+  }
+
+  /**
+   * Expands the navigation rail if it is collapsed, and only then.
+   *
+   * Resolution is visibility-filtered and EXACTLY_ONE, so an already-expanded
+   * sidebar resolves nothing and is left alone. Clicking blindly would close
+   * the very list this exists to read.
+   */
+  async #ensureHistoryVisible(page: PlatformDomPage): Promise<void> {
+    const expand = await this.#resolveOne(page, "history.expand");
+    if (expand === undefined) return;
+    await expand.click("JAVASCRIPT");
+    await page.wait(this.#configuration.durableIdentityPollIntervalMs ?? 500);
+  }
+
+  /**
+   * The conversation list, read once it has stopped changing.
+   *
+   * A baseline captured while the list is still filling records fewer
+   * conversations than exist, and every entry that arrives afterwards then looks
+   * new. That is not a missed match -- it is a wrong one, and it would attribute
+   * this execution to somebody else's conversation. So the list must agree with
+   * itself twice before it is trusted.
+   */
+  async #settledConversationLinks(page: PlatformDomPage): Promise<readonly string[]> {
+    await this.#ensureHistoryVisible(page);
+    const attempts = this.#configuration.historySettlePolls ?? 6;
+    const interval = this.#configuration.durableIdentityPollIntervalMs ?? 500;
+    let previous = await this.#conversationLinks(page);
+    for (let attempt = 1; attempt < attempts; attempt += 1) {
+      await page.wait(interval);
+      const current = await this.#conversationLinks(page);
+      if (current.length === previous.length) return current;
+      previous = current;
+    }
+    return previous;
   }
 
   async #conversationLinks(page: PlatformDomPage): Promise<readonly string[]> {

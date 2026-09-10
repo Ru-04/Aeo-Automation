@@ -45,7 +45,19 @@ const ROWS: readonly FakeRow[] = Object.freeze([
   },
 ]);
 
+/**
+ * Three eligible rows, one per platform -- the shape of the live benchmark
+ * workbook, where a pilot on the first row must leave exactly two for the batch.
+ */
+export const THREE_PLATFORM_ROWS: readonly FakeRow[] = Object.freeze([
+  { row: 2, rowId: "R1", platform: "chatgpt", prompt: PROMPTS[0]!, classification: "ELIGIBLE" },
+  { row: 3, rowId: "R2", platform: "gemini", prompt: PROMPTS[1]!, classification: "ELIGIBLE" },
+  { row: 4, rowId: "R3", platform: "perplexity", prompt: PROMPTS[0]!, classification: "ELIGIBLE" },
+]);
+
 export interface FakeInspectorOptions {
+  /** Rows the inspector reports. Defaults to the two-eligible-row fixture. */
+  readonly rows?: readonly FakeRow[];
   /**
    * Makes one row report a digest that disagrees with its text, reproducing the
    * real inspector's behaviour on a prompt cell with surrounding whitespace:
@@ -74,7 +86,7 @@ export class FakeInspectorRunner implements PythonToolExecutor {
     const includePrompts = args.includes("--include-prompts");
     const fingerprint = createHash("sha256").update(this.content).digest("hex");
 
-    const detail = ROWS.map((row) => {
+    const detail = (this.options.rows ?? ROWS).map((row) => {
       const digest =
         this.options.corruptDigestOnRow === row.row
           ? createHash("sha256").update(` ${row.prompt} `).digest("hex")
@@ -93,6 +105,9 @@ export class FakeInspectorRunner implements PythonToolExecutor {
 
     const stdout = {
       schema_version: "1.2.0",
+      // The production inspector includes its absolute source path for local
+      // CLI diagnostics. Public inspection must project this field away.
+      path: "C:\\server-private\\workbook.xlsx",
       sha256: fingerprint,
       proposed: { sheet: SHEET, row: 1 },
       row_model: "ROW_PER_PLATFORM",

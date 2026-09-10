@@ -196,12 +196,41 @@ export class ChatGPTConversationCapability implements ChatGPTConversationDriver 
       };
     }
     if (candidates.length > 1) {
-      // Guessing between them could attribute this execution's evidence to a
-      // different conversation, so this stops for review instead.
+      // A missing/lazy sidebar baseline can make every pre-existing history
+      // entry look new. Paths alone are ambiguous, but reading those existing
+      // conversations is safe: accept only one that contains exactly the
+      // approved prompt as its sole user turn and already has an answer.
+      const matches: string[] = [];
+      for (const path of candidates) {
+        await page.goto(`https://chatgpt.com${path}`);
+        await page.wait(this.recoverySettleMs);
+        const turns = await userTurns(this.selectors, page);
+        if (turns === undefined || turns.length !== 1) continue;
+        if ((await turns[0]?.text())?.trim() !== exactPrompt) continue;
+        const answers = await resolveAll(this.selectors, page, "answer.container");
+        if (answers === undefined || answers.length === 0) continue;
+        matches.push(path);
+        if (matches.length > 1) break;
+      }
+      if (matches.length === 1) {
+        const match = matches[0]!;
+        return {
+          state: "DURABLE_IDENTITY_RECOVERED",
+          conversationUrl: `https://chatgpt.com${match}`,
+          conversationId: CONVERSATION_PATH.exec(match)?.[1] ?? match,
+          polls,
+          reason:
+            "Exactly one history candidate matched the approved prompt with a single user turn and an answer",
+          candidatesConsidered: candidates.length,
+        };
+      }
       return {
-        state: "DURABLE_IDENTITY_AMBIGUOUS",
+        state: matches.length > 1 ? "DURABLE_IDENTITY_AMBIGUOUS" : "DURABLE_IDENTITY_UNRESOLVED",
         polls,
-        reason: `${String(candidates.length)} new conversations appeared since submission; the execution cannot be attributed to one`,
+        reason:
+          matches.length > 1
+            ? "More than one history candidate matched the approved prompt and answer"
+            : "No history candidate matched the approved prompt with a single user turn and an answer",
         candidatesConsidered: candidates.length,
       };
     }

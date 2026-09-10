@@ -6,7 +6,11 @@ import {
   UNDEFINED_OUTPUT_RULES,
   type BuildWritePlanRequest,
 } from "../src/application/workbook-write-plan-builder.js";
-import { assertApprovedWritePlan, workbookRowKey } from "../src/domain/workbook.js";
+import {
+  assertApprovedWritePlan,
+  STANDARD_WORKBOOK_LAYOUT,
+  workbookRowKey,
+} from "../src/domain/workbook.js";
 import {
   READABLE_PROTECTED_COLUMNS,
   WorkbookRowGuardReader,
@@ -37,6 +41,7 @@ function request(overrides: Partial<BuildWritePlanRequest> = {}): BuildWritePlan
     sheet: "Sheet1",
     row: 5,
     outputFields: ["citation", "target-urls", "competitors", "screenshot"],
+    layout: STANDARD_WORKBOOK_LAYOUT,
     outputs: {
       citation: "Y",
       targetUrls: ["https://totalimageworks.com/services/giclee"],

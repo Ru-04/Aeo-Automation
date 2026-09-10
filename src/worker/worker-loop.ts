@@ -14,6 +14,8 @@ export interface WorkerLoopDependencies {
 export interface WorkerLoopResult {
   readonly claimed: number;
   readonly outcomes: readonly JobExecutionOutcome[];
+  /** Jobs finalized to CANCELLED before anything was claimed. */
+  readonly cancelled: readonly string[];
 }
 
 /**
@@ -61,8 +63,25 @@ export class WorkerLoop {
    * which is what makes local testing deterministic.
    */
   public async runOnce(): Promise<WorkerLoopResult> {
+    // Before the claim, not after it. A cancellation-requested job resting in
+    // WAITING_FOR_OPERATOR or REVIEW_REQUIRED is never a claim candidate, so
+    // waiting for one to be claimed is waiting for something that cannot
+    // happen. Finalizing first also means no plan is loaded, no dependency is
+    // checked, no profile is leased and no browser is created for work an
+    // operator has already stood down.
+    //
+    // Every pending cancellation is finalized in this one pass, because they are
+    // independent single-row transactions with nothing to execute. Only the
+    // claim below is limited to one job.
+    const cancelled = this.dependencies.queue.finalizeCancellations().map((job) => job.jobId);
+    for (const jobId of cancelled) {
+      this.dependencies.log?.(`[worker] finalized cancellation for job ${jobId}`);
+    }
+
     const claimed = this.dependencies.queue.claimNext(this.dependencies.owner);
-    if (claimed === undefined) return { claimed: 0, outcomes: Object.freeze([]) };
+    if (claimed === undefined) {
+      return { claimed: 0, outcomes: Object.freeze([]), cancelled: Object.freeze(cancelled) };
+    }
 
     this.active = true;
     // The heartbeat is what distinguishes a slow stage from a dead worker.
@@ -76,7 +95,11 @@ export class WorkerLoop {
       this.dependencies.log?.(
         `[worker] job ${outcome.jobId} finished as ${outcome.finalState}: ${outcome.reason}`,
       );
-      return { claimed: 1, outcomes: Object.freeze([outcome]) };
+      return {
+        claimed: 1,
+        outcomes: Object.freeze([outcome]),
+        cancelled: Object.freeze(cancelled),
+      };
     } finally {
       clearInterval(heartbeat);
       this.active = false;

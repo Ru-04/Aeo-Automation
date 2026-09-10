@@ -42,17 +42,25 @@ function scrub(value: unknown, pointer: string, seen: WeakSet<object>): unknown 
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return "[CIRCULAR]";
   seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((item, index) => scrub(item, `${pointer}/${String(index)}`, seen));
-  }
-  const result: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (FORBIDDEN_KEY.test(key)) {
-      throw new ResponseSanitizationError(`a prohibited field "${key}" was present`, pointer);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item, index) => scrub(item, `${pointer}/${String(index)}`, seen));
     }
-    result[key] = scrub(child, `${pointer}/${key}`, seen);
+    const result: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_KEY.test(key)) {
+        throw new ResponseSanitizationError(`a prohibited field "${key}" was present`, pointer);
+      }
+      result[key] = scrub(child, `${pointer}/${key}`, seen);
+    }
+    return result;
+  } finally {
+    // `seen` is the active recursion stack, not a global visited set. The same
+    // safe object may legitimately appear twice in a response (for example the
+    // proposed pilot is also plannedRows[0]); only an ancestor reference is a
+    // true cycle.
+    seen.delete(value);
   }
-  return result;
 }
 
 /**

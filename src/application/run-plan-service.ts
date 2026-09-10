@@ -4,8 +4,11 @@ import type {
   CompletedRunPlan,
   DraftRunPlan,
   RunPlanDefinition,
+  RunPlanScope,
   SupersededRunPlan,
 } from "../domain/run-plan.js";
+import { isTaskScope } from "../domain/task-scope.js";
+import { scopeRequiresTargetNames } from "./task-scope.js";
 import { canonicalHash } from "../security/canonical-json.js";
 import { immutableClone } from "../security/immutable.js";
 
@@ -13,6 +16,16 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
 export type DraftRunPlanInput = Omit<RunPlanDefinition, "schemaVersion">;
 
+/**
+ * The projection that is hashed, and therefore the projection approval binds to.
+ *
+ * `scope` is spread in only when the plan carries one. That is what keeps an
+ * older plan's recorded hash valid: its projection is byte-for-byte what it was
+ * before the scope existed. For every plan that does carry a scope, the task
+ * scope, the target hostname, the approved display names and the required
+ * stages are all inside the hash -- so changing any of them produces a different
+ * plan that the old approval does not cover.
+ */
 function definitionOf(plan: RunPlanDefinition): RunPlanDefinition {
   return {
     schemaVersion: "1",
@@ -24,8 +37,53 @@ function definitionOf(plan: RunPlanDefinition): RunPlanDefinition {
     createdAt: plan.createdAt,
     inputFingerprint: plan.inputFingerprint,
     failurePolicy: plan.failurePolicy,
+    ...(plan.scope === undefined ? {} : { scope: plan.scope }),
     executions: plan.executions,
   };
+}
+
+/** A bare hostname: at least two labels, lowercase, no scheme and no path. */
+const HOSTNAME_PATTERN = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/u;
+
+/**
+ * Validates the frozen scope.
+ *
+ * The emptiness rule is the one that matters. A `FULL` run writes a score and a
+ * named position, both of which are derived by looking for the target's names
+ * verbatim in the answer -- so an empty list does not produce a missing result,
+ * it produces a confident zero for every row. That is worse than a refusal.
+ */
+function validateScope(scope: RunPlanScope): void {
+  // Narrowed to `never` by the type, so the value is stringified rather than
+  // interpolated: this guard exists for data that reached here untyped, from a
+  // stored plan written by an older build.
+  if (!isTaskScope(scope.taskScope)) {
+    throw new Error(`Unknown task scope: ${String(scope.taskScope)}`);
+  }
+  if (!HOSTNAME_PATTERN.test(scope.targetHostname)) {
+    throw new Error("scope.targetHostname must be a bare lowercase hostname, not a URL");
+  }
+  if (scope.requiredStages.length === 0) throw new Error("scope.requiredStages must not be empty");
+
+  const seen = new Set<string>();
+  for (const name of scope.targetDisplayNames) {
+    if (name.trim() === "") throw new Error("scope.targetDisplayNames must not contain a blank");
+    if (name !== name.trim()) {
+      throw new Error("scope.targetDisplayNames must not carry leading or trailing space");
+    }
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw new Error(`Duplicate target display name: ${name}`);
+    seen.add(key);
+  }
+  // A scope that needs names and has none cannot score anything. Refusing here
+  // means such a plan can never be approved, rather than being approved and then
+  // refused at every queue attempt for a reason nobody can act on.
+  if (scopeRequiresTargetNames(scope.taskScope) && scope.targetDisplayNames.length === 0) {
+    throw new Error(
+      `Task scope ${scope.taskScope} scores the answer against the target, so at least one ` +
+        `target display name must be approved with the plan`,
+    );
+  }
 }
 
 function validateDefinition(plan: RunPlanDefinition): void {
@@ -38,6 +96,7 @@ function validateDefinition(plan: RunPlanDefinition): void {
   if (!SHA256_PATTERN.test(plan.inputFingerprint))
     throw new Error("inputFingerprint must be SHA-256");
   if (plan.executions.length === 0) throw new Error("RunPlan requires at least one execution");
+  if (plan.scope !== undefined) validateScope(plan.scope);
 
   const keys = new Set<string>();
   for (const execution of plan.executions) {

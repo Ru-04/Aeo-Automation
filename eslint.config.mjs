@@ -37,4 +37,24 @@ export default tseslint.config(
       "@typescript-eslint/no-confusing-void-expression": "off",
     },
   },
+  {
+    // The Desktop Extension bridge. Plain ESM with no dependencies and no build
+    // step, on purpose: it ships inside the .mcpb exactly as written here, so
+    // anyone who installs it can read the whole of what handles their token.
+    // It is linted -- new code does not join the untyped-scripts backlog -- but
+    // it is not type-checked against the project, because it is not part of it.
+    files: ["extension/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "module",
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        globalThis: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+        TextEncoder: "readonly",
+      },
+    },
+  },
 );

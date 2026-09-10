@@ -75,6 +75,7 @@ export function deriveExecutionState(
     stages: states,
     ...(next === undefined ? {} : { nextStage: next }),
     ...(lastBlockingEvent?.blocker === undefined ? {} : { lastBlocker: lastBlockingEvent.blocker }),
+    ...(lastBlockingEvent === undefined ? {} : { lastBlockedStage: lastBlockingEvent.stage }),
     submissionState: deriveSubmissionSafetyState(
       events.filter((event) => event.executionKey === spec.executionKey),
       complete,

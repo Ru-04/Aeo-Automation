@@ -63,6 +63,8 @@ async function main(): Promise<void> {
       if (recovered.length > 0)
         log(`[worker] recovered ${String(recovered.length)} abandoned job(s)`);
       const result = await runtime.loop.runOnce();
+      if (result.cancelled.length > 0)
+        log(`[worker] finalized ${String(result.cancelled.length)} cancellation(s)`);
       log(`[worker] claimed ${String(result.claimed)} job(s); exiting`);
       return;
     }

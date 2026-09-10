@@ -6,6 +6,7 @@ import {
   validateScreenshotEvidence,
   type ScreenshotEvidenceReport,
 } from "../../../evidence/screenshot-evidence.js";
+import type { BlockerCode } from "../../../domain/blockers.js";
 import type { CompletionPolicy } from "../../../domain/completion.js";
 import type { ModelPolicy } from "../../../domain/run-plan.js";
 import type {
@@ -15,7 +16,7 @@ import type {
 } from "../../../domain/execution.js";
 import type { SelectorRegistry } from "../../selector-registry.js";
 import { PerplexityCaptureLayoutCapability } from "./capture-layout.js";
-import { PerplexityCitationExtractionCapability } from "./citations.js";
+import { PerplexityCitationExtractionCapability, toExtractionArtifact } from "./citations.js";
 import { PerplexityCompletionCapabilityService } from "./completion.js";
 import { PerplexityPromptComposerCapability } from "./composer.js";
 import { PerplexityConversationCapability } from "./conversation.js";
@@ -24,7 +25,14 @@ import {
   type PerplexityDomPage,
   type PerplexityPageResolver,
 } from "./dom.js";
-import { blocker, resolveAll, resolveOne, resolveUserTurns } from "./helpers.js";
+import {
+  blocker,
+  resolveAll,
+  resolveOne,
+  resolveUserTurns,
+  isDurablePerplexityConversationUrl,
+  planCaptureNavigation,
+} from "./helpers.js";
 import { PerplexityReadinessCapability } from "./readiness.js";
 import { PERPLEXITY_ADAPTER_VERSION, createPerplexitySelectorRegistry } from "./selectors.js";
 import { PerplexitySubmissionCapabilityService } from "./submission.js";
@@ -40,6 +48,17 @@ import type {
   PerplexityReadinessProbe,
   PerplexitySubmissionCapability,
 } from "./types.js";
+
+const REVIEW_CODES_BY_PREFIX: readonly (readonly [string, BlockerCode])[] = Object.freeze([
+  ["UI_CONTRACT_CHANGED", "UI_CONTRACT_CHANGED"],
+  ["FRESH_CONVERSATION_NOT_ESTABLISHED", "UI_CONTRACT_CHANGED"],
+  // Raised at the capture container gate, before any screenshot is taken and
+  // before any style is mutated, which is what makes an explicit resume of it
+  // safe. Reported as OPERATOR_REVIEW_REQUIRED until now, so every resume of a
+  // capture that hit the gate finalised in milliseconds without opening a
+  // browser and re-emitted the stored sentence.
+  ["CAPTURE_LAYOUT_NOT_READY", "CAPTURE_LAYOUT_NOT_READY"],
+]);
 
 interface Prepared {
   readonly conversation: ConversationIdentity;
@@ -252,12 +271,26 @@ export class PerplexityPlatformAdapter implements StageExecutor {
               outcome: "REVIEW_REQUIRED",
               blocker: blocker("EXTRACTION_REVIEW", "REVIEW", extraction.reason),
             };
+          // Projected into the shared extraction contract that
+          // `ClassificationStageExecutor` reads, exactly as the ChatGPT and
+          // Gemini adapters do.
+          //
+          // This adapter used to persist its own observation verbatim --
+          // `state`, `raw`, `deduplicated` -- and the classification stage reads
+          // `citationState` and `links`. Both were therefore `undefined`, the
+          // classifier was handed nothing and never ran, and the stage reported
+          // that it "did not return a usable result" for an extraction that was
+          // in fact complete.
+          //
+          // The observation is kept alongside: `raw` and `deduplicated` carry
+          // the control type and answer association per link, which is evidence
+          // the flat `links` list cannot express.
           return {
             outcome: "SUCCESS",
             artifact: artifact(
               "extraction",
               `${context.executionKey}-perplexity-citations.json`,
-              extraction,
+              toExtractionArtifact(extraction, this.version),
             ),
           };
         }
@@ -288,8 +321,31 @@ export class PerplexityPlatformAdapter implements StageExecutor {
     context: StageExecutionContext,
     page: PerplexityDomPage,
   ): Promise<StageExecutionResult> {
-    await page.reload();
-    await page.wait(this.configuration.captureSettleMs ?? 4000);
+    // Be on the conversation this execution created before capturing anything.
+    //
+    // A resume replays READY..EXTRACTED from checkpoints rather than executing
+    // them, so a fresh browser session never navigated to the conversation and
+    // the reload below would have captured whatever page was open. The address
+    // comes from this execution's own SUBMITTED observation, read by the
+    // application layer.
+    const settle = this.configuration.captureSettleMs ?? 4000;
+    const navigation = planCaptureNavigation(page.url(), context.recoveredConversationUrl);
+    if (navigation.action === "REFUSE") return this.review(navigation.reason);
+    if (navigation.action === "NAVIGATE") {
+      await page.goto(navigation.url);
+      await page.wait(settle);
+      // Verified after landing, not before navigating: a conversation that has
+      // been removed redirects to the home page, and capturing that would file
+      // an unrelated screenshot as this execution's evidence.
+      if (!isDurablePerplexityConversationUrl(page.url())) {
+        return this.review(
+          `CAPTURE_IDENTITY_UNAVAILABLE: the recorded conversation did not open; the page settled at ${page.url()}`,
+        );
+      }
+    } else {
+      await page.reload();
+      await page.wait(settle);
+    }
 
     const directory = mkdtempSync(
       join(this.configuration.captureDirectory ?? tmpdir(), "perplexity-capture-"),
@@ -388,12 +444,19 @@ export class PerplexityPlatformAdapter implements StageExecutor {
     };
   }
 
+  /**
+   * A REVIEW blocker, coded by what the message says went wrong.
+   *
+   * The code carries weight the message does not: `RESUMABLE_REVIEW_BLOCKERS`
+   * keys on it, and only codes whose own contract proves nothing landed may be
+   * re-attempted by an explicit resume. Anything unrecognised stays in the
+   * OPERATOR_REVIEW_REQUIRED bucket, which no resume may clear.
+   */
   private review(safeMessage: string): StageExecutionResult {
-    const code =
-      safeMessage.startsWith("UI_CONTRACT_CHANGED") ||
-      safeMessage.startsWith("FRESH_CONVERSATION_NOT_ESTABLISHED")
-        ? "UI_CONTRACT_CHANGED"
-        : "OPERATOR_REVIEW_REQUIRED";
-    return { outcome: "REVIEW_REQUIRED", blocker: blocker(code, "REVIEW", safeMessage) };
+    const code = REVIEW_CODES_BY_PREFIX.find(([prefix]) => safeMessage.startsWith(prefix))?.[1];
+    return {
+      outcome: "REVIEW_REQUIRED",
+      blocker: blocker(code ?? "OPERATOR_REVIEW_REQUIRED", "REVIEW", safeMessage),
+    };
   }
 }

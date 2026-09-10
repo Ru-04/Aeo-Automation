@@ -154,3 +154,41 @@ export class PerplexityCitationExtractionCapability implements PerplexityCitatio
     };
   }
 }
+
+/**
+ * Projects this adapter's observation into the shared extraction contract.
+ *
+ * `ClassificationStageExecutor` reads `citationState`, `links` and `answerText`
+ * from every adapter alike. This adapter used to persist its own observation
+ * verbatim -- `state`, `raw`, `deduplicated` -- so those three were undefined,
+ * the classifier was handed nothing, and a complete extraction was reported as
+ * unclassifiable. Exported so a test can hold the output against the very check
+ * the consumer applies.
+ *
+ * `raw` and `deduplicated` are carried through: they record each link's control
+ * type and answer association, which a flat list cannot express.
+ */
+export function toExtractionArtifact(
+  observation: {
+    readonly state: "PRESENT" | "ABSENT" | "UNKNOWN";
+    readonly raw?: readonly CitationOccurrence[];
+    readonly deduplicated?: readonly CitationOccurrence[];
+    readonly answerText?: string;
+  },
+  adapterVersion: string,
+): Record<string, unknown> {
+  const deduplicated = observation.deduplicated ?? [];
+  const answerText = observation.answerText ?? "";
+  return {
+    schemaVersion: "1",
+    adapterVersion,
+    citationState: observation.state,
+    links: Object.freeze(
+      deduplicated.filter((entry) => entry.answerAssociated).map((entry) => entry.href),
+    ),
+    answerText,
+    answerLength: answerText.length,
+    raw: observation.raw ?? [],
+    deduplicated,
+  };
+}

@@ -203,6 +203,7 @@ function multiRowPlan(): WorkbookWritePlan {
   return {
     schemaVersion: "1",
     sourceFingerprint: FINGERPRINT,
+    promptColumn: "G",
     protectedColumns: ["A", "B", "C", "E", "F", "G"],
     writableColumns: ["D", "H", "I", "J", "K", "L", "M", "N"],
     rowGuards: [

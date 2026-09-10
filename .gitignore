@@ -89,3 +89,16 @@ secrets.*.json
 /*.xlsx
 /*.xlsm
 /*.csv
+
+# Stale verification build trees.
+#
+# `.verify-session-router/` is a compiled snapshot left by a session-router
+# verification run. It is 4.3MB of .js/.d.ts/.map that shadows src/ and went
+# stale immediately -- it still carries a capture-layout error message the
+# source no longer emits, which cost a debugging session to tell apart from
+# the real build.
+.verify-session-router/
+# Packed Desktop Extension bundles. A build output: rebuild it with
+# `npm run extension:pack`. Tracking it would mean reviewing a binary on every
+# change to the bridge, and the checksum in HANDOFF.md is what identifies a build.
+dist/

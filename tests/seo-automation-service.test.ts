@@ -15,7 +15,12 @@ import type { ProfileRegistry } from "../src/persistence/profile-registry.js";
 import { defaultRuntimeConfig, validateRuntimeConfig } from "../src/config/runtime-config.js";
 import { createTestLayout } from "./test-layout.js";
 import { FakeJobQueue } from "./fake-job-queue.js";
-import { FakeInspectorRunner, PROMPTS, SHEET } from "./fake-workbook-inspector.js";
+import {
+  FakeInspectorRunner,
+  PROMPTS,
+  SHEET,
+  THREE_PLATFORM_ROWS,
+} from "./fake-workbook-inspector.js";
 
 const WORKBOOK = Buffer.from("PK fake workbook bytes", "utf8");
 
@@ -44,6 +49,8 @@ const SCREENCAST_CONFIG: ScreencastRuntimeConfig = Object.freeze({
 
 interface BuildOptions {
   readonly taskScope?: TaskScope;
+  /** Configures the third platform, which the default policy deliberately omits. */
+  readonly includePerplexity?: boolean;
   readonly screencast?: ScreencastRuntimeConfig | undefined;
   readonly targetDisplayNames?: readonly string[];
 }
@@ -84,6 +91,19 @@ function buildService(
           mode: "NOT_PINNED",
           modelPolicy: "UNPINNED_FREE_TIER",
         },
+        // Opt-in: one test asserts that an unconfigured platform reports
+        // NO_PROFILE_CONFIGURED rather than being silently omitted, so the
+        // default policy must keep leaving this one out.
+        ...(options.includePerplexity === true
+          ? {
+              perplexity: {
+                profileId: "perplexity-profile",
+                model: "NOT_PINNED",
+                mode: "NOT_PINNED",
+                modelPolicy: "UNPINNED_FREE_TIER",
+              },
+            }
+          : {}),
       },
     }),
   });
@@ -107,6 +127,10 @@ function registerProfiles(root: string): void {
   registry.register({
     profileId: "gemini-profile",
     expectedAccounts: [{ platform: "gemini", accountLabel: "central" }],
+  });
+  registry.register({
+    profileId: "perplexity-profile",
+    expectedAccounts: [{ platform: "perplexity", accountLabel: "central" }],
   });
 }
 
@@ -270,7 +294,223 @@ test("production execution is refused until the pilot is explicitly approved", a
       planHash: plan.planHash,
       idempotencyKey: "key-batch-1",
     });
+    // The plan has two executions and the pilot completed one of them, so
+    // production runs the other. Batching both would resubmit a prompt that has
+    // already been answered.
+    assert.equal(batch.executionCount, 1);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("the batch carries the remaining executions and never the completed pilot", async () => {
+  const fixture = createTestLayout();
+  try {
+    registerProfiles(fixture.root);
+    const { service, jobs } = buildService(fixture.root, new FakeInspectorRunner(WORKBOOK));
+    const caller = principal();
+    const uploaded = service.uploadWorkbook({
+      principal: caller,
+      filename: "benchmark.xlsx",
+      content: WORKBOOK,
+    });
+    const plan = await service.createRunPlan({
+      principal: caller,
+      workbookId: uploaded.workbookId,
+      targetHostname: "totalimageworks.com",
+    });
+    service.approveRunPlan({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+    });
+
+    const planned = plan.plannedRows.map((row) => row.executionKey);
+    assert.equal(planned.length, 2);
+
+    const pilot = service.startPilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      idempotencyKey: "key-pilot-only",
+    });
+    const pilotJob = jobs.get(caller.clientId, caller.workspaceId, pilot.jobId);
+    assert.deepEqual(
+      [...(pilotJob?.executionKeys ?? [])],
+      [planned[0]],
+      "the pilot runs the plan's first execution",
+    );
+
+    jobs.markCompleted(pilot.jobId);
+    service.approvePilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      pilotJobId: pilot.jobId,
+    });
+
+    const batch = service.startBatch({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      idempotencyKey: "key-batch-only",
+    });
+    const batchJob = jobs.get(caller.clientId, caller.workspaceId, batch.jobId);
+    const batched = [...(batchJob?.executionKeys ?? [])];
+
+    // The identity of the excluded execution matters, not merely the count: a
+    // batch that dropped some other row would also have the right length.
+    assert.deepEqual(batched, planned.slice(1), "the batch runs exactly what the pilot did not");
+    assert.ok(
+      !batched.includes(planned[0]!),
+      "the completed pilot execution must never be queued a second time",
+    );
+    // A BATCH job is a different job from the PILOT one, so it replays under a
+    // different run identity and cannot see the pilot's SUBMITTED checkpoint.
+    // Nothing downstream would catch the repeat; this is the only place it can
+    // be prevented.
+    assert.notEqual(batchJob?.jobId, pilotJob?.jobId);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("a three-platform plan batches Gemini and Perplexity after a ChatGPT pilot", async () => {
+  const fixture = createTestLayout();
+  try {
+    registerProfiles(fixture.root);
+    // The live benchmark workbook's shape: one eligible row per platform.
+    const { service, jobs } = buildService(
+      fixture.root,
+      new FakeInspectorRunner(WORKBOOK, { rows: THREE_PLATFORM_ROWS }),
+      { includePerplexity: true },
+    );
+    const caller = principal();
+    const uploaded = service.uploadWorkbook({
+      principal: caller,
+      filename: "benchmark.xlsx",
+      content: WORKBOOK,
+    });
+    const plan = await service.createRunPlan({
+      principal: caller,
+      workbookId: uploaded.workbookId,
+      targetHostname: "totalimageworks.com",
+    });
+    assert.deepEqual(
+      plan.plannedRows.map((row) => row.platform),
+      ["chatgpt", "gemini", "perplexity"],
+    );
+    service.approveRunPlan({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+    });
+
+    const pilot = service.startPilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      idempotencyKey: "key-pilot-three",
+    });
+    const pilotJob = jobs.get(caller.clientId, caller.workspaceId, pilot.jobId);
+    assert.deepEqual([...(pilotJob?.executionKeys ?? [])], [plan.plannedRows[0]?.executionKey]);
+
+    jobs.markCompleted(pilot.jobId);
+    service.approvePilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      pilotJobId: pilot.jobId,
+    });
+
+    const batch = service.startBatch({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      idempotencyKey: "key-batch-three",
+    });
+    const batchJob = jobs.get(caller.clientId, caller.workspaceId, batch.jobId);
+    const batched = [...(batchJob?.executionKeys ?? [])];
+
+    // ChatGPT already ran. Queueing it again would submit an answered prompt to
+    // a live platform a second time.
+    const platformOf = new Map(
+      plan.plannedRows.map((row) => [row.executionKey, row.platform] as const),
+    );
+    assert.deepEqual(
+      batched.map((key) => platformOf.get(key)),
+      ["gemini", "perplexity"],
+      "the batch is exactly the platforms the pilot did not run",
+    );
     assert.equal(batch.executionCount, 2);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("a batch is refused when the pilot already ran every approved execution", async () => {
+  const fixture = createTestLayout();
+  try {
+    registerProfiles(fixture.root);
+    const { service, jobs } = buildService(fixture.root, new FakeInspectorRunner(WORKBOOK));
+    const caller = principal();
+    const uploaded = service.uploadWorkbook({
+      principal: caller,
+      filename: "benchmark.xlsx",
+      content: WORKBOOK,
+    });
+    // One platform, so the plan holds exactly one execution and the pilot is
+    // the whole of it.
+    const plan = await service.createRunPlan({
+      principal: caller,
+      workbookId: uploaded.workbookId,
+      targetHostname: "totalimageworks.com",
+      platforms: ["chatgpt"],
+    });
+    assert.equal(plan.plannedRows.length, 1);
+    service.approveRunPlan({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+    });
+    const pilot = service.startPilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      idempotencyKey: "key-pilot-single",
+    });
+    jobs.markCompleted(pilot.jobId);
+    service.approvePilot({
+      principal: caller,
+      planId: plan.planId,
+      revision: plan.revision,
+      planHash: plan.planHash,
+      pilotJobId: pilot.jobId,
+    });
+
+    // Refusing is the honest answer. Queueing an empty job would report success
+    // for work that does not exist; queueing the pilot again would repeat it.
+    assert.throws(
+      () =>
+        service.startBatch({
+          principal: caller,
+          planId: plan.planId,
+          revision: plan.revision,
+          planHash: plan.planHash,
+          idempotencyKey: "key-batch-single",
+        }),
+      (error: unknown) => error instanceof SeoAutomationError && error.code === "NO_ELIGIBLE_ROWS",
+    );
   } finally {
     fixture.cleanup();
   }

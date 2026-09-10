@@ -5,15 +5,26 @@ import { join } from "node:path";
 import { promptDigest } from "../domain/execution-key.js";
 import type { JobExecutionProgress, JobRecord } from "../domain/jobs.js";
 import type { Principal, PrincipalScope } from "../domain/principal.js";
-import type { ApprovedRunPlan, DraftRunPlan, ExecutionSpec, Platform } from "../domain/run-plan.js";
-import { SUPERVISED_PLATFORMS } from "../domain/run-plan.js";
+import type {
+  ApprovedRunPlan,
+  DraftRunPlan,
+  ExecutionSpec,
+  Platform,
+  RunPlanDefinition,
+  RunPlanScope,
+} from "../domain/run-plan.js";
+import { SUPERVISED_PLATFORMS, requirePlanScope } from "../domain/run-plan.js";
+import type { TaskScope } from "../domain/task-scope.js";
 import type { PromptInspectionRow } from "../infrastructure/workbook-gateway.js";
+import { CheckpointStore } from "../persistence/checkpoint-store.js";
+import { resolveRunDirectory } from "../persistence/storage-layout.js";
 import type { StoredWorkbook } from "../persistence/workbook-repository.js";
 import type { OutputRecord } from "../persistence/output-repository.js";
 import { approveRunPlan, createDraftRunPlan, hashRunPlanDefinition } from "./run-plan-service.js";
 import { describeJobState } from "./job-queue.js";
 import type { EnqueueJobInput, JobQueue } from "./job-queue.js";
 import { WorkbookRowPlanner } from "./workbook-row-planner.js";
+import { deriveExecutionState } from "./execution-state-machine.js";
 import type {
   ApprovedPlanningConfiguration,
   ApprovedPlatformConfiguration,
@@ -21,7 +32,11 @@ import type {
 } from "./workbook-row-planner.js";
 import type { WorkspaceContext, WorkspaceContextProvider } from "./workspace-context.js";
 import type { PlatformExecutionPolicy } from "./platform-execution-policy.js";
-import { taskScopeDefinition, type ScopeDependency } from "./task-scope.js";
+import {
+  scopeRequiresTargetNames,
+  taskScopeDefinition,
+  type ScopeDependency,
+} from "./task-scope.js";
 import type { ScreencastRuntimeConfig } from "../domain/runtime-config.js";
 import type { McpRateLimitConfig } from "../domain/auth.js";
 
@@ -47,6 +62,8 @@ export type SeoAutomationErrorCode =
   | "PLANNING_CONFIGURATION_ERROR"
   | "PROFILE_NOT_REGISTERED"
   | "SCOPE_DEPENDENCY_UNAVAILABLE"
+  | "TARGET_NAMES_AMBIGUOUS"
+  | "PLAN_SCOPE_MISSING"
   | "QUEUE_LIMIT_REACHED"
   | "UNKNOWN_JOB"
   | "UNKNOWN_OUTPUT";
@@ -95,7 +112,18 @@ export interface CreateRunPlanRequest {
   readonly targetHostname: string;
   /** Restricts planning to these platforms. Absent means every supervised platform. */
   readonly platforms?: readonly Platform[];
+  /**
+   * Verbatim names the target is known by, for scoring.
+   *
+   * Supplied here and nowhere else. Absent, one is proposed from the hostname
+   * when that can be done without guessing, and the proposal is returned for
+   * review before approval freezes it.
+   */
+  readonly targetDisplayNames?: readonly string[];
 }
+
+/** Where the approved target names came from, so a reviewer can weigh them. */
+export type TargetDisplayNameSource = "SUPPLIED" | "DERIVED_FROM_HOSTNAME" | "NOT_REQUIRED";
 
 /** One planned row, described without prompt text. */
 export interface PlannedRowSummary {
@@ -122,6 +150,12 @@ export interface CreateRunPlanResult {
   readonly workbookFingerprint: string;
   readonly sheet: string;
   readonly targetHostname: string;
+  /** The scope frozen into the draft, and therefore into its hash. */
+  readonly taskScope: TaskScope;
+  readonly targetDisplayNames: readonly string[];
+  readonly targetDisplayNameSource: TargetDisplayNameSource;
+  /** Scope dependencies as this plan will be judged by, not as configured globally. */
+  readonly dependencies: readonly DependencyReadiness[];
   readonly plannedRows: readonly PlannedRowSummary[];
   readonly excludedRows: readonly ExcludedRowSummary[];
   readonly proposedPilot: PlannedRowSummary | undefined;
@@ -143,6 +177,10 @@ export interface ApproveRunPlanResult {
   readonly planHash: string;
   readonly approvedAt: string;
   readonly status: "APPROVED";
+  /** Echoed so the approver can see exactly what the hash now covers. */
+  readonly taskScope: TaskScope;
+  readonly targetHostname: string;
+  readonly targetDisplayNames: readonly string[];
   readonly pilotApprovalRequired: true;
 }
 
@@ -423,6 +461,22 @@ export class SeoAutomationService {
       throw new SeoAutomationError("NO_ELIGIBLE_ROWS", "Every candidate row was excluded");
     }
 
+    // Resolved once, here, and then frozen. Nothing downstream may supply or
+    // change target names: by execution time the only trustworthy answer is the
+    // one a human approved.
+    const taskScope = this.dependencies.platformPolicy.taskScope;
+    const resolvedNames = this.resolveTargetDisplayNames(
+      taskScope,
+      request.targetHostname,
+      request.targetDisplayNames,
+    );
+    const scope: RunPlanScope = {
+      taskScope,
+      targetHostname: request.targetHostname,
+      targetDisplayNames: Object.freeze([...resolvedNames.names]),
+      requiredStages: this.dependencies.platformPolicy.requiredStages,
+    };
+
     const planId = `plan-${randomUUID()}`;
     const draft = createDraftRunPlan({
       planId,
@@ -436,6 +490,7 @@ export class SeoAutomationService {
       createdAt: new Date().toISOString(),
       inputFingerprint: workbook.fingerprint,
       failurePolicy: this.dependencies.platformPolicy.failurePolicy,
+      scope,
       executions,
     });
     context.runPlans.saveDraft(draft);
@@ -451,6 +506,11 @@ export class SeoAutomationService {
         planHash,
         workbookId: workbook.workbookId,
         executionCount: executions.length,
+        taskScope: scope.taskScope,
+        // The count, not the names: an audit record is not the place to repeat
+        // a client's brand list on every plan.
+        targetDisplayNameCount: scope.targetDisplayNames.length,
+        targetDisplayNameSource: resolvedNames.source,
         principalId: request.principal.principalId,
       },
     });
@@ -463,6 +523,10 @@ export class SeoAutomationService {
       workbookFingerprint: workbook.fingerprint,
       sheet: configuration.sheet,
       targetHostname: configuration.targetHostname,
+      taskScope: scope.taskScope,
+      targetDisplayNames: scope.targetDisplayNames,
+      targetDisplayNameSource: resolvedNames.source,
+      dependencies: this.dependencyReadiness(scope),
       plannedRows,
       excludedRows: Object.freeze(excluded),
       proposedPilot: plannedRows[0],
@@ -503,6 +567,11 @@ export class SeoAutomationService {
       );
     }
 
+    // Approval is what freezes the scope. A draft that records none cannot be
+    // approved at all: approving it would create an immutable plan nothing
+    // could later reconstruct the terms of.
+    this.planScope(draft);
+
     const approved = approveRunPlan(draft, request.principal.principalId);
     context.runPlans.storeApproved(approved);
     // Read back the persisted approval rather than returning the object just
@@ -520,12 +589,16 @@ export class SeoAutomationService {
         principalId: request.principal.principalId,
       },
     });
+    const frozen = this.planScope(persisted);
     return {
       planId: persisted.planId,
       revision: persisted.revision,
       planHash: persisted.approval.planHash,
       approvedAt: persisted.approval.approvedAt,
       status: "APPROVED",
+      taskScope: frozen.taskScope,
+      targetHostname: frozen.targetHostname,
+      targetDisplayNames: frozen.targetDisplayNames,
       pilotApprovalRequired: true,
     };
   }
@@ -597,13 +670,17 @@ export class SeoAutomationService {
     const context = this.dependencies.workspaces.forPrincipal(request.principal);
 
     let platforms: readonly Platform[] = SUPERVISED_PLATFORMS;
+    // Named a plan? Then answer about that plan. Its scope is the one its job
+    // will be judged by, and it may differ from any other plan in the workspace.
+    let scope: RunPlanScope | undefined;
     if (request.planId !== undefined) {
       const plan = this.requireApprovedPlan(context, request.planId, request.revision ?? 1);
       platforms = Object.freeze([...new Set(plan.executions.map((spec) => spec.platform))]);
+      scope = requirePlanScope(plan);
     }
 
     const readiness = platforms.map((platform) => this.platformReadiness(context, platform));
-    const scopeDependencies = this.dependencyReadiness();
+    const scopeDependencies = this.dependencyReadiness(scope);
     const activeJobs = this.dependencies.jobs.listActive(
       context.clientId,
       context.workspaceId,
@@ -614,7 +691,7 @@ export class SeoAutomationService {
         readiness.every((entry) => entry.ready) &&
         scopeDependencies.every((entry) => entry.satisfied) &&
         activeJobs === 0,
-      taskScope: this.dependencies.platformPolicy.taskScope,
+      taskScope: scope?.taskScope ?? this.dependencies.platformPolicy.taskScope,
       platforms: Object.freeze(readiness),
       dependencies: scopeDependencies,
       activeJobs,
@@ -663,7 +740,76 @@ export class SeoAutomationService {
         "Production execution requires an explicit pilot approval bound to this plan hash and workbook fingerprint",
       );
     }
-    return this.enqueue(context, request, plan, "BATCH", plan.executions);
+    return this.enqueue(context, request, plan, "BATCH", this.productionExecutions(context, plan));
+  }
+
+  /**
+   * The approved executions production still has to run.
+   *
+   * The pilot is one of the plan's executions and, by the time a batch may
+   * start, it has already completed -- `approvePilot` accepts nothing else. A
+   * batch carrying it again would submit that prompt to a live platform a second
+   * time, and nothing downstream would recognise the repeat: checkpoints are
+   * replayed per run identity, `runIdFor` derives that identity from the job,
+   * and a BATCH job is a different job from the PILOT one. So the pilot's
+   * SUBMITTED checkpoint is invisible to the batch, the orchestrator starts the
+   * execution from READY, and the run produces exactly the contaminated
+   * duplicate the whole stage protocol exists to prevent -- with a second answer
+   * overwriting a verified one.
+   *
+   * Subtracting it here is deliberate. This is the only place that holds both
+   * the plan and the approval that names the pilot job; asking the worker to
+   * infer it would put the rule where the approval is not visible.
+   */
+  private productionExecutions(
+    context: WorkspaceContext,
+    plan: ApprovedRunPlan,
+  ): readonly ExecutionSpec[] {
+    const approval = context.pilotApprovals.get(plan.planId, plan.revision);
+    if (approval === undefined) {
+      // Unreachable: the caller has just verified the same approval. Stated
+      // rather than assumed, because the alternative to an approval record here
+      // is silently batching the pilot again.
+      throw new SeoAutomationError(
+        "PILOT_NOT_APPROVED",
+        "The pilot approval could not be read back, so what the pilot already ran cannot be established",
+      );
+    }
+    const pilotJob = this.dependencies.jobs.get(
+      context.clientId,
+      context.workspaceId,
+      approval.pilotJobId,
+    );
+    if (
+      pilotJob === undefined ||
+      pilotJob.planId !== plan.planId ||
+      pilotJob.revision !== plan.revision
+    ) {
+      // Failing closed costs a re-plan. Failing open costs a duplicate
+      // submission to a live platform, which no later step can undo.
+      throw new SeoAutomationError(
+        "UNKNOWN_JOB",
+        "The approved pilot job is no longer readable for this plan, so what it already submitted cannot be established. Re-plan the workbook and approve a new pilot rather than risk submitting the same prompt twice.",
+      );
+    }
+    if (pilotJob.state !== "COMPLETED") {
+      // COMPLETED is terminal and approval required it, so a different state
+      // means the record moved underneath the approval.
+      throw new SeoAutomationError(
+        "PILOT_NOT_APPROVED",
+        `The approved pilot job is in state ${pilotJob.state} rather than COMPLETED, so production cannot start from it`,
+      );
+    }
+
+    const alreadyRun = new Set(pilotJob.executionKeys);
+    const remaining = plan.executions.filter((spec) => !alreadyRun.has(spec.executionKey));
+    if (remaining.length === 0) {
+      throw new SeoAutomationError(
+        "NO_ELIGIBLE_ROWS",
+        "Every approved execution already completed in the pilot, so a batch would only repeat it. There is nothing left for production to run.",
+      );
+    }
+    return Object.freeze(remaining);
   }
 
   public resumeRun(request: ResumeRunRequest): StartRunResult {
@@ -680,7 +826,7 @@ export class SeoAutomationService {
     const plan = this.requireApprovedPlan(context, previous.planId, previous.revision);
     this.assertPlanHash(plan, previous.planHash);
     this.assertPlanWorkbookUnchanged(context, plan);
-    this.assertScopeDependenciesSatisfied();
+    this.assertScopeDependenciesSatisfied(plan);
 
     // Resume replays the same approved executions. The orchestrator decides
     // per execution what is safe to continue from its checkpoints; nothing here
@@ -698,7 +844,8 @@ export class SeoAutomationService {
       executionKeys: previous.executionKeys,
       idempotencyKey: request.idempotencyKey,
       createdBy: request.principal.principalId,
-      resumesJobId: previous.jobId,
+      // Preserve the original run identity through any number of resumes.
+      resumesJobId: previous.resumesJobId ?? previous.jobId,
     });
     context.audit.write({
       category: "job",
@@ -753,7 +900,10 @@ export class SeoAutomationService {
         ? {}
         : { cancellationRequested: snapshot.cancellationRequested }),
       ...(snapshot.recoveryReason === undefined ? {} : { recoveryReason: snapshot.recoveryReason }),
-      executions: snapshot.executions,
+      executions:
+        snapshot.executions.length > 0
+          ? snapshot.executions
+          : reconstructExecutionProgress(context, job),
       outputs: Object.freeze(outputs),
     };
   }
@@ -803,14 +953,33 @@ export class SeoAutomationService {
    * that can never be resubmitted, and the row is then stuck in review for a
    * reason that was knowable before the browser opened.
    */
-  private assertScopeDependenciesSatisfied(): void {
-    const unmet = this.dependencyReadiness().filter((entry) => !entry.satisfied);
+  private assertScopeDependenciesSatisfied(plan: RunPlanDefinition): void {
+    const unmet = this.dependencyReadiness(this.planScope(plan)).filter(
+      (entry) => !entry.satisfied,
+    );
     if (unmet.length > 0) {
       throw new SeoAutomationError(
         "SCOPE_DEPENDENCY_UNAVAILABLE",
         `The approved task scope requires configuration that is unavailable: ${unmet
           .map((entry) => `${entry.dependency} (${entry.reason ?? "UNAVAILABLE"})`)
           .join("; ")}`,
+      );
+    }
+  }
+
+  /**
+   * The plan's frozen scope, or an actionable refusal.
+   *
+   * Translates the domain's migration error into this service's error contract
+   * so a remote caller is told to re-plan rather than shown an internal failure.
+   */
+  private planScope(plan: RunPlanDefinition): RunPlanScope {
+    try {
+      return requirePlanScope(plan);
+    } catch (error) {
+      throw new SeoAutomationError(
+        "PLAN_SCOPE_MISSING",
+        error instanceof Error ? error.message : "The plan records no task scope",
       );
     }
   }
@@ -822,7 +991,7 @@ export class SeoAutomationService {
     kind: "PILOT" | "BATCH",
     executions: readonly ExecutionSpec[],
   ): StartRunResult {
-    this.assertScopeDependenciesSatisfied();
+    this.assertScopeDependenciesSatisfied(plan);
     this.assertQueueCapacity(context, request.principal.principalId);
     const input: EnqueueJobInput = {
       clientId: context.clientId,
@@ -901,9 +1070,79 @@ export class SeoAutomationService {
    * resubmitted. A dependency the scope does not use is not checked at all, so a
    * CITATION_ONLY run is unaffected by absent evidence configuration.
    */
-  private dependencyReadiness(): readonly DependencyReadiness[] {
+  /**
+   * Resolves the target's approved display names, or refuses.
+   *
+   * Supplied names win outright. Absent them, exactly one name is derived from
+   * the hostname, and only when the derivation is not a guess: a hyphenated
+   * label could be several words, and more than two labels cannot be split into
+   * name and suffix without a public suffix list. Both cases are refused rather
+   * than guessed, because a wrong name does not produce a missing score -- it
+   * produces a confident zero on every row, which reads as a measured result.
+   */
+  private resolveTargetDisplayNames(
+    taskScope: TaskScope,
+    targetHostname: string,
+    supplied: readonly string[] | undefined,
+  ): { readonly names: readonly string[]; readonly source: TargetDisplayNameSource } {
+    if (supplied !== undefined && supplied.length > 0) {
+      const cleaned: string[] = [];
+      const seen = new Set<string>();
+      for (const raw of supplied) {
+        const name = raw.trim();
+        if (name === "") continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        cleaned.push(name);
+      }
+      if (cleaned.length === 0) {
+        throw new SeoAutomationError(
+          "TARGET_NAMES_AMBIGUOUS",
+          "targetDisplayNames contained no usable name",
+        );
+      }
+      return { names: Object.freeze(cleaned), source: "SUPPLIED" };
+    }
+
+    if (!scopeRequiresTargetNames(taskScope)) {
+      return { names: Object.freeze([]), source: "NOT_REQUIRED" };
+    }
+
+    const labels = targetHostname
+      .toLowerCase()
+      .replace(/^www\./u, "")
+      .split(".");
+    const candidate = labels[0] ?? "";
+    const ambiguous =
+      labels.length !== 2 ||
+      candidate.includes("-") ||
+      candidate.length < 3 ||
+      /^\d+$/u.test(candidate);
+    if (ambiguous) {
+      throw new SeoAutomationError(
+        "TARGET_NAMES_AMBIGUOUS",
+        `A display name cannot be derived from ${targetHostname} without guessing. ` +
+          `Supply targetDisplayNames explicitly: the score and the named position are ` +
+          `decided by matching these names verbatim in the answer.`,
+      );
+    }
+    return { names: Object.freeze([candidate]), source: "DERIVED_FROM_HOSTNAME" };
+  }
+
+  /**
+   * Scope dependencies for one plan.
+   *
+   * Takes the plan's frozen scope rather than reading the process-wide policy.
+   * That was the defect: the MCP process and the worker each built their own
+   * policy with no target names, so a job approved with names still failed the
+   * check, and two workbooks benchmarking different brands could not both be
+   * satisfied by one global setting.
+   */
+  private dependencyReadiness(scope?: RunPlanScope): readonly DependencyReadiness[] {
     const policy = this.dependencies.platformPolicy;
-    const definition = taskScopeDefinition(policy.taskScope);
+    const definition = taskScopeDefinition(scope?.taskScope ?? policy.taskScope);
+    const targetDisplayNames = scope?.targetDisplayNames ?? policy.targetDisplayNames;
     const screencast = this.dependencies.screencast;
 
     return Object.freeze(
@@ -922,7 +1161,7 @@ export class SeoAutomationService {
           return { dependency, satisfied: true };
         }
         if (dependency === "TARGET_NAMES") {
-          return policy.targetDisplayNames.length > 0
+          return targetDisplayNames.length > 0
             ? { dependency, satisfied: true }
             : {
                 dependency,
@@ -1186,6 +1425,66 @@ function summarizeOutput(record: OutputRecord): OutputSummary {
     sha256: record.sha256,
     createdAt: record.createdAt,
   });
+}
+
+/**
+ * Reconstructs durable per-row status from the approved plan and checkpoint
+ * journals when the queue implementation stores only aggregate counters.
+ */
+function reconstructExecutionProgress(
+  context: WorkspaceContext,
+  job: JobRecord,
+): readonly JobExecutionProgress[] {
+  let plan: ApprovedRunPlan;
+  try {
+    plan = context.runPlans.loadApproved(job.planId, job.revision);
+  } catch {
+    return Object.freeze([]);
+  }
+
+  const selected = new Set(job.executionKeys);
+  const originJobId = job.resumesJobId ?? job.jobId;
+  return Object.freeze(
+    plan.executions
+      .filter((spec) => selected.has(spec.executionKey))
+      .map((spec): JobExecutionProgress => {
+        const runId = `run-${originJobId}-${spec.executionKey.slice(0, 16)}`;
+        // Status is read-only: do not construct a CheckpointStore until the
+        // worker has created this run directory, because its constructor owns
+        // writer-side directory creation.
+        const events = existsSync(resolveRunDirectory(context.layout, runId))
+          ? new CheckpointStore(context.layout, runId).replay().events
+          : [];
+        const state = deriveExecutionState(spec, events);
+        const blocker = state.lastBlocker;
+        const rowState: JobExecutionProgress["state"] =
+          state.status === "COMPLETED"
+            ? "COMPLETED"
+            : state.status === "FAILED"
+              ? "FAILED"
+              : state.status === "OPERATOR_REVIEW"
+                ? blocker?.disposition === "HUMAN_CLEARABLE"
+                  ? "WAITING_FOR_OPERATOR"
+                  : "REVIEW_REQUIRED"
+                : job.state;
+        return Object.freeze({
+          executionKey: spec.executionKey,
+          row: spec.row,
+          ...(spec.rowId === undefined ? {} : { rowId: spec.rowId }),
+          platform: spec.platform,
+          state: rowState,
+          completedStages: Object.freeze(
+            state.stages
+              .filter((stage) => stage.disposition === "COMPLETED")
+              .map((stage) => stage.stage),
+          ),
+          ...(state.nextStage === undefined ? {} : { nextStage: state.nextStage }),
+          ...(blocker === undefined
+            ? {}
+            : { blockerCode: blocker.code, blockerMessage: blocker.safeMessage }),
+        });
+      }),
+  );
 }
 
 function profileIdsOf(plan: ApprovedRunPlan, executionKeys: readonly string[]): readonly string[] {

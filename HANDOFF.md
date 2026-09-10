@@ -4,7 +4,7 @@
 `HANDOFF-2026-08-27.md`, which was deleted on 2026-09-03; that document's content
 is Part III below, unchanged in substance.
 
-**Last work session:** 2026-09-05 · **Document verified:** 2026-09-05
+**Last work session:** 2026-09-10 · **Document verified:** 2026-09-10
 
 ---
 
@@ -16,7 +16,7 @@ is Part III below, unchanged in substance.
 | **II** | The manual pilot of 2026-08-24 — platform recipes and the original blockers | **sections 1–10** |
 | **III** | Local production implementation, 2026-08-27 → 2026-08-31 | sections 11–28 |
 | **IV** | Remote MCP application, 2026-09-03 → 2026-09-04 | sections 29–35 |
-| **V** | Deployment, 2026-09-05 → — source control, static bearer, local bring-up | sections 36–38 |
+| **V** | Deployment and live running, 2026-09-05 → — source control, static bearer, bring-up, the Desktop extension, the skill, and the first live three-platform benchmark | sections 36–52 |
 
 > **Part II's numbering is load-bearing and must not be renumbered.** Source and
 > test comments in `src/`, `tests/` and `e2e/` cite it by number:
@@ -26,6 +26,12 @@ is Part III below, unchanged in substance.
 >
 > Parts II and III carry their own status lines, which are historical. Part I is
 > the only place to read current state.
+>
+> **Two sections are numbered 44.** "First Claude Desktop workflow attempt" and
+> "Three-platform integration test prepared" were written in separate sessions
+> and collided. The single internal citation, in §46, refers to the
+> three-platform one. Left as they are rather than renumbered under their
+> authors; renumber deliberately if it ever becomes confusing.
 
 ---
 
@@ -57,18 +63,77 @@ authentication, authorization mapping, per-tool scopes, rate and queue ceilings,
 secrets, a deployment preflight and prepared Windows startup definitions all
 exist.
 
-**Phase 5B is in progress and deliberately paused (§38).** The operator chose to
-defer per-user OAuth and deploy first with a shared static token, so a third
-authentication mode was added (§37). The work is now a **local loopback bring-up**
-that proves the whole path with no public exposure. It is paused at the one step
-only the operator can take: generating the token.
+**Phase 5B is in progress (§38).** The operator chose to defer per-user OAuth and
+deploy first with a shared static token, so a third authentication mode was
+added (§37). The work is a **local loopback bring-up** that proves the whole path
+with no public exposure. The token was generated on 2026-09-05 and the service
+was brought up on loopback.
 
-**Still true: nothing is deployed.** No public endpoint, tunnel, DNS record,
-cloud resource or external account exists. No live browser job has run since
-2026-09-03.
+**The MCP protocol surface is validated on the real service, and it was
+validated without Claude Code (§39).** Claude Code access is disabled by the
+operator's Claude organization, so the bring-up no longer depends on it: a
+PowerShell validator drives the Streamable HTTP endpoint directly. The operator
+ran it against `127.0.0.1:3000` on 2026-09-07 — **97 of 97, exit 0, no token or
+digest exposed**. **Model-driven invocation is now possible through Claude Desktop** (§42): a
+loopback stdio bridge, packaged as an installable `.mcpb`, forwards the same
+eleven tools unchanged. Claude Code remains blocked by organization policy.
 
-**The project is now under version control** (§36). Three commits on
-`feature/remote-mcp-deployment`; nothing pushed.
+**The execution path is proven end to end (§§44–52).** MCP requests have reached
+the durable queue, been claimed by a worker, driven real browsers and produced
+verified workbook output. Thirteen jobs exist. Two executions have reached
+`VERIFIED` on live platforms: ChatGPT row 2 (2026-09-10) and Gemini row 3
+(2026-09-10). The third, Perplexity row 4, is complete through `CLASSIFIED` and
+blocked at `CAPTURED` — see "The live three-platform run" below.
+
+Getting there cost seven defects, each found by a live run and none caught by a
+green suite: a hard-coded workbook layout (§46), an empty string that cannot
+round-trip through openpyxl (§47), a resume gate that read a job record instead
+of a checkpoint (§48), a Gemini history read from a collapsed sidebar (§49), an
+attribution guard that only applied within one process (§49), two adapters
+disagreeing on an artifact's shape (§51), and a capture that reloads whatever
+page is open (§52). The common thread is recorded in each: **something asserted
+rather than verified**, usually by a test double that could not express the
+failure.
+
+**Still true: nothing is deployed publicly.** No public endpoint, tunnel, DNS
+record, cloud resource or external account exists. Everything runs on loopback
+with a manually authenticated browser on the operator's machine.
+
+**The project is under version control (§36) and pushed.** Four commits on
+`feature/remote-mcp-deployment`, now on `origin` with an upstream set.
+
+### The live three-platform run — where it stands
+
+Plan `plan-365c5b48` revision 1, scope `FULL`, over the synthetic benchmark
+workbook `three-platform-mcpint3-20260907t172941.xlsx` (target
+`mcpint3-20260907t172941.invalid`, one row per platform).
+
+| Row | Platform | State | Result |
+|---|---|---|---|
+| 2 | ChatGPT | **VERIFIED** | `Cited=N`, `Score=0`, Screencast URL written |
+| 3 | Gemini | **VERIFIED** | recovered after §49; identity resolved from the expanded sidebar |
+| 4 | Perplexity | blocked at `CAPTURED` | classified `N`, score 0, no review reasons |
+
+Row 4's prompt was submitted once, its answer extracted (19 answer-associated
+links across 12 hosts) and classified cleanly. Only the screenshot remains.
+
+**It cannot currently be resumed.** §52 taught capture to navigate back to the
+conversation address recorded in its own `SUBMITTED` artifact, and that fix is
+correct and deployed — but the stored blocker is the adapter's generic
+`OPERATOR_REVIEW_REQUIRED`, which is not in `RESUMABLE_REVIEW_BLOCKERS`, so the
+orchestrator refuses the resume before any stage runs. `job-b4312154` did exactly
+that at 13:37 UTC: finalized in place, no checkpoint added, the old message
+echoed.
+
+The fix is for capture to raise a specific blocker code rather than the generic
+one, and for that code to be resumable at `CAPTURED` — safe on the same grounds
+as the other two entries, since nothing is submitted, written or uploaded at that
+point. **Not implemented: the resume allow-list is an operator decision each
+time.**
+
+Row 2's uncertainty is recorded in §50: an earlier Gemini submission may have
+reached the platform even though no conversation could ever be attributed to it,
+and the operator authorised one fresh execution accepting that.
 
 ### What works end to end
 
@@ -92,20 +157,25 @@ cloud resource or external account exists. No live browser job has run since
 | `output/user/main/seo test sheet - completed.xlsx` | `282073b1…` | 3 rows, 20 cells, columns H–N |
 | `output/user/main/pilot1-rows-3-4.xlsx` | `eb15bf9d…` | Rows 3 and 4, one transaction |
 | `output/user/main/pilot1-row5-chatgpt.xlsx` | `336ece08…` | Phase 6 accepted copy |
+| `output/user/main/0cc619a7…/output.xlsx` | `87753043…` | Live run, ChatGPT row 2 verified |
+| `output/user/main/3995a6d4…/output.xlsx` | `9535a662…` | Live run, Gemini row 3 verified |
 
 No input workbook was ever modified. `pilot1.xlsx` remains `4c6775fb…`.
 
 ---
 
-## Validation state — re-run and verified 2026-09-04
+## Validation state — re-run and verified 2026-09-10
 
 | Check | Result | Note |
 |---|---|---|
 | Typecheck (`tsc --noEmit`) | **PASS** | |
-| Unit tests (`npm run test:unit`) | **558 / 558** | 291 → 445 across the four MCP phases, → 526 in Phase 5A, → 558 with static bearer |
+| Unit tests (`npm run test:unit`) | **676 / 676** | 291 → 445 across the four MCP phases, → 526 in Phase 5A, → 558 with static bearer, → 574 with the protocol-surface and transport-method suites (§39), → 593 with the plan-scope and job-cancel suites (§41), → 616 with the Desktop-extension bridge suite (§42), → 626 with the skill package suite (§43), → 632 with batch exclusion (§44), → 642 with cancellation finalization (§45), → 650 with the workbook layout resolver (§46), → 652 with the real-writer suite (§47), → 655 with the stage-scoped resume gate (§48), → 661 with the Gemini sidebar and attribution suites (§49), → 670 with the extraction-contract suites (§51), → 676 with capture recovery (§52) |
+| Real-writer suite (`tests/workbook-real-writer.test.ts`) | **2 / 2** | §47. Spawns Python and drives `update_workbook.py` on a generated `.xlsx` — the first test in this area that could catch either live write failure |
 | MCP protocol integration | **12 / 12** | Real loopback server, real SDK client |
+| MCP surface manifest · transport methods | **16 / 16** | New in §39. Manifest-to-code parity, and the HTTP methods the SDK client never exercises |
+| Live protocol validation (PowerShell, no Claude Code) | **97 / 97** | §39. Operator-run against the real `127.0.0.1:3000` service, 2026-09-07; no token or digest exposed |
 | SQLite, worker, execution runtime | **37 / 37** | |
-| Skill Python tests | **118 / 118** | And 118/118 against the canonical tools directly |
+| Skill package suite | **10 / 10** | §43. The skill is markdown only; the Python tests it used to ship were removed with the scripts they tested |
 | Lint, `src/` and `tests/` | **0 errors** | |
 | Lint, whole repo (`npm run lint`) | **332 errors across 40 files** | **All under `scripts/`**, unchanged — outstanding item 4 |
 | Prettier | clean | `src/`, `tests/`, `config/`, `docs/`, `deploy/` |
@@ -143,6 +213,14 @@ npm run deploy:preflight -- --config config/runtime.static-bearer.json
 npm run auth:user:add    -- --config config/runtime.production.json --issuer ... --subject ...
 npm run auth:user:list   -- --config config/runtime.production.json
 npm run deploy:preflight -- --config config/runtime.production.json
+```
+
+**Validating a running server** — 97 read-only protocol checks, no Claude client
+and no model involved (§39). Prompts for the token; there is no `-Token`
+parameter by design:
+
+```powershell
+.\scripts\Validate-McpProtocol.ps1
 ```
 
 See `docs/AUTH_MODES.md` and `docs/PRODUCTION_DEPLOYMENT.md`.
@@ -1671,18 +1749,27 @@ audience value, the list of authorized subjects, and the reverse proxy or tunnel
 > Phase 5A was approved on 2026-09-05 and Phase 5B began as a staged, guided
 > deployment. Two things then changed its shape: the project went under version
 > control for the first time since 2026-08-26 (§36), and the operator chose to
-> defer per-user OAuth in favour of a shared static token (§37). The current
-> state is a local loopback bring-up, paused (§38).
+> defer per-user OAuth in favour of a shared static token (§37). A third then
+> changed it again: Claude Code access was disabled by the operator's Claude
+> organization, so the loopback bring-up was rebuilt to need no Claude client at
+> all (§39). The protocol surface is validated; model-driven invocation is not.
 
-## 36. Source control — the project is committed
+## 36. Source control — the project is committed and pushed
 
-`feature/remote-mcp-deployment`, branched from `59dd79f`. **Nothing pushed.**
+`feature/remote-mcp-deployment`, branched from `59dd79f`. **Pushed 2026-09-07**,
+upstream set; `main` untouched at `59dd79f`.
 
 | Commit | What |
 |---|---|
 | `805f3d5` | `chore:` stop tracking operator evidence, client workbooks and run artifacts |
 | `7787122` | `feat:` remote MCP application with production OAuth resource server (Phases 1–5A, 237 changes) |
 | `2fa044b` | `feat:` add a STATIC_BEARER authentication mode alongside OAuth |
+| `b69d246` | `docs:` record Phase 5B in the handoff |
+
+Before the push, the working tree was scanned for tracked `.env` files, key
+material and high-entropy credential literals. None were found. The concern in
+outstanding item 2 is unchanged: it is about what `59dd79f` **already**
+contained, and pushing this branch adds nothing to it.
 
 ### What the pre-commit review found
 
@@ -1799,7 +1886,12 @@ documented `require-await` disable: the keyword *is* the behaviour.
 
 ---
 
-## 38. Local static-bearer bring-up — PAUSED at token generation
+## 38. Local static-bearer bring-up — steps 1–7 done, see §39
+
+> **Superseded in part.** This section was written on 2026-09-05 while step 3 was
+> still the operator's to take. Steps 3 to 7 have since been completed and the
+> plan changed shape: Claude Code is no longer available, so step 6 was replaced.
+> Read §39 for the current state; the reasoning below still stands.
 
 **Goal:** prove locally that Claude Code → loopback MCP with static bearer →
 durable SQLite queue → application operations works, **without Auth0 and without
@@ -1879,3 +1971,2157 @@ directly.
 3. **Claude.ai static-header availability is unverified** (step 8). If it is
    absent, OAuth/Auth0 is required for Claude.ai access and Stage 1 of the
    original Phase 5B plan resumes — the mode is complete and waiting.
+
+---
+
+## 39. Protocol validation without Claude Code — 2026-09-07
+
+**Claude Code access is disabled by the operator's Claude organization.** The
+MCP server is registered in `~/.claude.json` and the client resolves it, but no
+model may call it. Step 6 of §38 — "connect Claude Code" — is therefore not a
+step that can be taken, and the bring-up was rebuilt so that it does not need to
+be.
+
+### The distinction that governs this section
+
+Two different things were being conflated under "does the MCP server work".
+
+- **Protocol validation.** Does the endpoint speak Streamable HTTP correctly,
+  advertise exactly the approved surface, refuse what it must refuse, and expose
+  nothing dangerous? **This needs no model and no Claude client**, and it is now
+  done.
+- **Model-driven invocation.** Can a Claude client discover these tools, choose
+  one, and drive a benchmark through them? **This remains untested**, and it is
+  blocked by organization policy, not by anything in this repository.
+
+Every claim below is of the first kind. Nothing here says a model has ever
+called this server, because none has.
+
+### What the operator verified first
+
+TCP reachability on `127.0.0.1:3000`; the static bearer token digest matching;
+an authenticated `tools/list` returning HTTP 200 with eleven tools; and Claude
+Code recognising the `seo-automation` configuration while model access stayed
+blocked by policy.
+
+### The validator
+
+`scripts/Validate-McpProtocol.ps1` — **97 checks**, run from PowerShell, exit 0
+on a clean pass. Windows PowerShell 5.1 and PowerShell 7 both.
+
+```powershell
+cd D:\WDS\Seo-playwright
+.\scripts\Validate-McpProtocol.ps1                      # defaults to 127.0.0.1:3000
+.\scripts\Validate-McpProtocol.ps1 -ReportPath .\v.json  # optional sanitized report
+```
+
+| Group | Covers |
+|---|---|
+| A | Missing, malformed and wrong credentials; token in the query string; unrecognised Host; unsupported method; GET; both OAuth well-known paths |
+| B | `initialize`, SSE framing, version negotiation, absence of a session id, the `initialized` notification, unsupported protocol version, bad `Accept`, malformed body |
+| C | Exactly eleven tools; every name, title, description, annotation set and input schema compared field by field against the manifest |
+| D | No browser, shell, filesystem or admin tool by name or by schema; the read-only set; four absent tools refused **at dispatch**, not merely absent from the listing |
+| E | `check_readiness` and `get_run_status` only; unknown job is NOT_FOUND; an unknown argument is rejected rather than stripped; a path cannot stand in for an identifier |
+| F | No response echoed the credential; no response carried a filesystem path |
+
+**There is deliberately no `-Token` parameter.** A parameter would put the
+credential in PowerShell history, in any session transcript and in the process
+command line. The token is read with `Read-Host -AsSecureString`, converted
+inside a `try`/`finally` that zeroes the unmanaged buffer, dropped when the run
+ends, and never written anywhere. Every response body is checked for it, so a
+server that reflected it back would fail rather than pass quietly.
+
+**Nothing it does can change state.** Of the four read-only tools it calls only
+two. `inspect_workbook` is read-only but runs the Python inspector;
+`download_output` is read-only but returns workbook bytes. Neither belongs in a
+check whose purpose is to prove that nothing happened. No browser is launched,
+no worker runs, no SQLite row is written, and the only file it creates is the
+report you ask for by name.
+
+### The manifest, and why it is not just a hard-coded list
+
+`scripts/mcp-surface-manifest.json` holds the expected surface. A list of
+expectations maintained by hand drifts from the code, and a drifted list makes
+the script report PASS against a surface nobody approved.
+
+`tests/mcp-surface-manifest.test.ts` closes that: it starts a server, lists the
+tools through a real MCP client, and asserts the manifest matches — names,
+titles, descriptions, annotations and **deep equality on every advertised JSON
+Schema**. It also asserts the recorded scopes match `TOOL_SCOPES`, that the
+prohibited-field list is the one `PROHIBITED_INPUT_FIELDS` defends, that no
+forbidden fragment matches an approved tool, and that no mutating tool has
+leaked into the script's call list. Rename a tool or reword a description and
+the unit suite fails, not the operator's run.
+
+### One protocol gap was found, and it was real
+
+**`GET /mcp` returned HTTP 200 and then held the connection open indefinitely.**
+
+The transport is stateless by construction: `sessionIdGenerator` is undefined
+and a fresh `McpServer` and transport are built per request. A GET therefore
+opened a standalone SSE stream belonging to a transport no other request would
+ever reach — **nothing could ever be written to it**. The SDK's session check is
+disabled in stateless mode, so it did not catch this; `server.requestTimeout`
+bounds request receipt, not an idle response, so nothing closed the stream. Held
+open for more than 120 seconds under test.
+
+Why every existing suite missed it: the protocol tests drive the SDK client, and
+the SDK client only ever POSTs.
+
+**Fixed** in `src/transport/mcp/server.ts`: a GET is answered `405` with
+`Allow: POST`. The refusal is placed **after** authentication, so an anonymous
+GET still receives `401` and learns nothing about which methods exist. The
+specification permits 405 from a server that does not offer the stream, and for
+a stateless endpoint it is the honest answer.
+
+**Regression-tested** in `tests/mcp-transport-methods.test.ts` (16 new tests with
+`tests/mcp-surface-manifest.test.ts`). Its request helper carries a deadline on
+purpose: a test that merely awaited a request that never returns would hang,
+which reads as a broken test run rather than a broken server.
+
+**Negative-controlled.** The guard was removed from the built artifact and the
+validator re-run: it failed on exactly the two GET checks with "connection held
+open until timeout", then passed again once restored. A check that has never
+been seen to fail has not been shown to work.
+
+`DELETE /mcp` returns 200 in stateless mode. Harmless — there is no session to
+delete — and left as it is.
+
+### Two defects in the validator itself, both found by running it
+
+- `notifications/initialized` was being sent **with** a JSON-RPC `id`, which
+  makes it a request. The server answered it as one and the 202 that proves the
+  notification path works never arrived.
+- The filesystem-path sentinel matched the `p://` inside every `http://`, so the
+  JSON Schema dialect URI that `tools/list` legitimately carries was reported as
+  a disclosure. The drive-letter branch now requires a non-alphanumeric
+  character before the letter.
+
+The traversal probe deliberately **sends** a path and is answered with a message
+quoting the value it refused, so that one request is exempt from the sentinel —
+otherwise the script would report its own input as a server leak.
+
+### Validation state
+
+| Check | Result |
+|---|---|
+| `npm run test:unit` | **574 / 574** (558 → 574) |
+| New suites | **16 / 16** |
+| Live validator, disposable static-bearer server | **97 / 97**, exit 0 |
+| **Live validator, operator's real `127.0.0.1:3000`** | **97 / 97**, exit 0 — operator-run, 2026-09-07 |
+| Negative control, guard removed | fails exactly the 2 GET checks |
+| Negative control, wrong token | 36 failures, exit 1, no crash |
+| Lint `src/` and `tests/` · Prettier | 0 errors · clean |
+
+### The real-server run — COMPLETE, 2026-09-07
+
+**The operator ran `scripts/Validate-McpProtocol.ps1` against the real
+`127.0.0.1:3000` static-bearer service and it passed 97 of 97 with exit code 0.
+No token or digest was exposed.** The protocol surface of the deployed
+configuration — not a stand-in — is validated, and it was validated with no
+Claude client and no model anywhere in the path.
+
+That closes the gap between the two runs. The earlier 97/97 was made against a
+**disposable** static-bearer server on a spare port, with a throwaway token and a
+temporary queue database, all deleted afterwards; it existed only because the
+operator's token must never reach a chat transcript, so the real run was always
+going to be theirs to make. Both runs now agree, which is the useful part: the
+same checks pass against a synthetic instance and against the configuration that
+would actually be deployed.
+
+`runs/queue.db` was not opened, modified or timestamped by any of the
+development work behind this section.
+
+### What this does not close
+
+- **Model-driven invocation is untested.** No Claude client has called this
+  server. Organization policy blocks Claude Code; §37 records that the Claude.ai
+  custom-connector header path is beta and org-gated, so it may be blocked too.
+  If both are, the protocol surface is proven and unreachable, and that is a
+  procurement question rather than an engineering one.
+- **The three blockers in §38 stand unchanged.** The evidence privacy review is
+  still unattested, no canonical public hostname has been chosen, and Claude.ai
+  static-header availability is unverified. **Public HTTPS deployment has not
+  begun and must not begin** until the first two are resolved and
+  `allowedHosts` loses its loopback entries.
+
+---
+
+## 40. Functional MCP integration test — PREPARED, NOT RUN, and blocked
+
+**Goal:** prove one request travels the whole path —
+**MCP request → `SeoAutomationService` → durable SQLite queue → worker claim →
+application dispatch** — with no browser, no prompt submission, no Screencast
+upload, and no existing workbook, job, output, profile or checkpoint touched.
+
+**Nothing below has been executed.** Two scripts were written and syntax-checked;
+no workbook was generated, no tool was called, no job was queued.
+
+### Reading the code first changed the plan
+
+Two findings, both from the source rather than from a run.
+
+#### Finding 1 — `start_pilot` cannot succeed at all on the current build
+
+`SeoAutomationService.enqueue` calls `assertScopeDependenciesSatisfied()` before
+anything reaches the queue. The task scope in both long-lived processes is
+`FULL`, and `FULL` lists `TARGET_NAMES` among its dependencies — score and
+position describe how an answer treated the target, so the target's approved
+names are a hard dependency of that scope.
+
+`targetDisplayNames` is empty, and cannot be anything else:
+`src/transport/mcp/main.ts:219` and `src/worker/worker-lifecycle.ts:96` both call
+`defaultPlatformExecutionPolicy(options.sheet)` with no options, and **neither
+`taskScope` nor `targetDisplayNames` is reachable from `config/runtime.*.json`
+at all.**
+
+So `check_readiness` reports `TARGET_NAMES: TARGET_DISPLAY_NAMES_NOT_CONFIGURED`
+and `ready: false` — observed live — and `start_pilot` throws
+`SCOPE_DEPENDENCY_UNAVAILABLE` before writing a queue row.
+
+This is the system failing closed exactly as designed, and it is the right
+behaviour. It is recorded here because it means **the queue cannot be reached
+through the MCP surface today**, so the test as specified cannot run.
+
+#### Finding 2 — a queued job cannot be stood down
+
+Suppose Finding 1 were cleared. `start_pilot` still would not execute anything
+inline: it writes a `QUEUED` row and returns a job id, and only a worker claims
+it. That separation is real and is worth keeping.
+
+But it is the _only_ thing standing between a queued row and a browser.
+`JobExecutionHandler.run` checks, in order: cancellation, plan load, workbook
+fingerprint, plan hash, and for a batch the pilot approval — then calls
+`runtime.execute`, which opens Chrome. **There is no readiness check at claim
+time and no dry-run mode.** A `QUEUED` row is executable by the next worker that
+claims it, for as long as it sits there.
+
+The safe stop the handler already honours is cancellation:
+
+> `Cancelled before execution began; no browser was opened.`
+
+`SqliteJobQueue.requestCancellation` implements it, is transactional, refuses to
+rewrite a terminal job, and records the request as an event. **It is reachable
+from neither the MCP tool surface nor any CLI command.** It is, from the
+operator's chair, unreachable code.
+
+### Answer to the question that was asked
+
+> _Can the current public MCP operation set prepare a pilot without starting
+> browser execution, or does `start_pilot` combine queueing with execution
+> eligibility in a way that requires a safer test-only method?_
+
+**Preparing a pilot is safe and needs nothing new.** `upload_workbook`,
+`inspect_workbook`, `create_run_plan`, `approve_run_plan` and `check_readiness`
+open no browser, submit nothing and upload nothing. Two of them change stored
+state — a workbook record and a plan record — but only in the workspace's own
+stores. A pilot can be prepared right up to the point of queueing.
+
+**`start_pilot` does combine queueing with execution eligibility**, in the sense
+that matters: it does not execute, but it creates a row whose only remaining
+precondition is that a worker runs. Nothing on the public surface can withdraw
+that row.
+
+**So yes, a safer test-only method is required** — for the second half of the
+path, not the first.
+
+### The recommendation
+
+Expose cancellation as a **local CLI command**, not as an MCP tool.
+
+```
+npm run job:cancel -- --config <path> --job-id <id>
+```
+
+It mirrors what §37 and `tool-scopes.ts` already establish for provisioning:
+administrative operations are local commands, so there is deliberately no token
+that can perform them. It adds no remote capability, and it makes an existing,
+already-transactional queue method reachable by the one person entitled to use
+it. The alternative — a `--dispatch-only` worker mode — is worse: it invents a
+code path that must never exist in production and that nothing else exercises.
+
+**This has not been implemented.** It is a decision, and it is the operator's.
+
+### The two-stage test
+
+**Stage A — runnable today, proves the first half.**
+MCP request → service → stored workbook → mapping report → draft plan →
+approval → readiness. Ends at `check_readiness`, which is expected to report
+`ready: false` for `TARGET_NAMES`; that is the correct answer and the stage's
+last observation. Nothing is queued. **Proves nothing about the queue or the
+worker.**
+
+**Stage B — needs the cancel command, proves the second half.**
+With the worker stopped: `start_pilot` → confirm one `QUEUED` row exists →
+`job:cancel` → `npm run worker:once` → the worker claims the job, observes the
+cancellation at the first boundary, transitions it to `CANCELLED` and exits.
+`get_run_status` then reports `CANCELLED`. That is the whole chain, ending in a
+designed terminal state, with no browser opened.
+
+Stage B also needs Finding 1 cleared, which means deciding how a task scope and
+its target names reach the two processes. Narrowing the scope to `CITATION_ONLY`
+would drop both `TARGET_NAMES` and `SCREENCAST`, but scope is a benchmark
+decision and not a test convenience, so it is recorded as a question rather than
+taken.
+
+### What was prepared
+
+| File                          | Purpose                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scripts/new_test_workbook.py` | Generates the minimal single-row workbook. Refuses to overwrite, refuses a path inside the repository, refuses a relative path. Target domain under `.invalid`; every record carries one run tag |
+| `scripts/Invoke-McpTool.ps1`  | Calls one tool per invocation. Token read hidden, never a parameter. Three consent tiers: read-only needs no switch, prepare needs `-AllowPrepare`, the four execution-gate tools need `-AllowExecutionGate` |
+
+Neither has been run. The consent tiers exist because the difference between
+`inspect_workbook` and `start_pilot` should not be one arrow-up in a shell
+history.
+
+### Cleanup, identified but not performed
+
+Everything the test would create carries the same run tag. Nothing pre-existing
+appears below, and nothing is to be deleted until the operator says so.
+
+| Record                       | Where                                          | Notes                                                                                                                    |
+| ---------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Test workbook file           | the temp path given to `--out`                 | Outside the repository by construction                                                                                   |
+| Stored workbook record       | `user/main` workbook store, tagged id          | Created by `upload_workbook`                                                                                             |
+| Draft and approved plan      | `user/main` run-plan store, tagged id          | Created by `create_run_plan` / `approve_run_plan`                                                                        |
+| Queue row (Stage B only)     | `runs/queue.db`, tagged idempotency key        | Terminal `CANCELLED`; a terminal job is immutable by design, so it is left as an audit record unless the operator decides otherwise |
+| Audit entries                | `user/main` audit log                          | Append-only. **Not to be deleted** — removing the record of a test is worse than keeping it                               |
+
+`runs/queue.db` is otherwise untouched, and no `input/`, `output/`, profile or
+checkpoint record is read or written at any stage.
+
+### Standing constraints, unchanged
+
+Public HTTPS deployment has not begun and must not begin. The pilot execution
+gate (`approve_pilot`) is not to be approved without explicit operator
+instruction. No browser, no prompt submission, no Screencast upload.
+
+---
+
+## 41. Phase 5B closure — the scope travels on the plan, and a job can be stood down
+
+Both findings in §40 are fixed. **Nothing was executed to verify them**: no
+browser, no worker against the real queue, no prompt, no Screencast upload.
+`runs/queue.db` was not opened; every test uses a temporary database under a
+temporary workspace.
+
+### Finding 1 — the defect, stated exactly
+
+`SeoAutomationService.enqueue` calls `assertScopeDependenciesSatisfied()` before
+a queue row is written. The `FULL` task scope depends on `TARGET_NAMES`, because
+score and named position are derived by matching the target's names verbatim in
+the answer. `targetDisplayNames` was always empty, and could not be anything
+else: `src/transport/mcp/main.ts` and `src/worker/worker-lifecycle.ts` both
+called `defaultPlatformExecutionPolicy(options.sheet)` with no options, and
+neither `taskScope` nor `targetDisplayNames` was reachable from
+`config/runtime.*.json`. Every `FULL` job was refused before it could be queued.
+
+### The design decision
+
+**The approved plan is the authority, not global configuration.** A single
+global setting is the wrong shape for this: different workbooks benchmark
+different brands, so the names a run scores against belong to that run.
+
+`RunPlanScope` — `taskScope`, `targetHostname`, `targetDisplayNames`,
+`requiredStages` — is now part of the plan, and therefore part of the hashed
+projection. Four consequences follow, and each was the point:
+
+1. **They are reviewed once.** `create_run_plan` accepts them, or derives one
+   deterministically from the hostname, and returns them with the plan's scope
+   dependencies so the reviewer sees what will be scored before approving.
+2. **`approve_run_plan` freezes them.** They are inside the plan hash, so
+   changing a name produces a different plan that the old approval does not
+   cover. `verifyApprovedRunPlan` rejects a plan whose names were edited under a
+   kept approval record.
+3. **Nothing accepts them later.** `start_pilot`, `start_batch`, `resume_run`
+   and the worker all read the plan. There is no field on any of them to supply
+   a name, so a run cannot be rescored after a human approved it.
+4. **The worker rebuilds its policy from the plan.** `planExecutionPolicy(plan)`
+   derives scope, names, stages, sheet, profile, model and mode from the
+   immutable plan and its executions. `defaultPlatformExecutionPolicy` is no
+   longer on any execution path.
+
+**Runtime configuration was not given defaults.** Permitted by the brief "only
+if necessary", and it is not: the caller can supply the names and the plan
+records them. Adding a global default would have re-created a second source of
+truth for the value whose single source of truth is the point of this change.
+
+### Deriving a name without guessing
+
+Absent supplied names, exactly one is derived from the hostname — and only when
+that is not a guess. A hyphenated label could be several words; more than two
+labels cannot be split into name and suffix without a public suffix list. Both
+are refused with `TARGET_NAMES_AMBIGUOUS`, which says to supply them explicitly.
+
+The reason is worth keeping: a wrong name does not produce a missing score. It
+produces a confident zero on every row, which reads as a measured result. For
+the same reason a scope that depends on `TARGET_NAMES` cannot be drafted with an
+empty list at all — the refusal is at validation, so such a plan can never be
+approved rather than being approved and then refused at every queue attempt.
+
+### The worker's last gate
+
+`JobExecutionHandler` now checks scope dependencies **after** cancellation, plan
+load, workbook fingerprint and plan hash, and **before** `runtime.execute`. It
+reads the plan's own frozen scope, so it can actually answer the question; the
+old process-wide policy could not.
+
+The handler checks every dependency declared by that scope. `PLATFORM_PROFILE`
+and `TARGET_NAMES` are established from the approved plan and workspace;
+`SCREENCAST` and `WORKBOOK_WRITE` are supplied by the worker composition root
+from the capabilities of the process about to execute the job. The switch is
+exhaustive and fails closed, so a future dependency cannot be silently ignored.
+
+A failure transitions to **`REVIEW_REQUIRED`**, which the state model already
+has for "a human must look at this", and which is legal from `STARTING`. No
+retry loop was invented: nothing a retry can change would fix a missing
+dependency, so retrying would spin until the lease expired.
+
+### Compatibility, and where it stops
+
+`scope` is optional on `RunPlanDefinition` and is spread into the hashed
+projection only when present. An older plan's projection is therefore
+byte-identical to what it was, **its recorded hash still verifies, and it stays
+readable**. It cannot execute: `requirePlanScope` raises
+`RunPlanScopeMissingError`, surfaced to a caller as `PLAN_SCOPE_MISSING` with the
+one safe recovery — re-plan and approve the new plan. The old approval is not
+modified.
+
+Defaulting instead would have meant choosing a task scope and a set of names on
+the plan's behalf, and every one of those choices changes what the run measures.
+
+### Finding 2 — cancellation is reachable
+
+```
+npm run job:cancel -- --job-id <JOB_ID> --config <CONFIG>
+```
+
+Local only. There is no MCP tool and no scope for it, for the reason
+`tool-scopes.ts` already gives for provisioning: there should be no token that
+can do this. It uses the existing transactional `requestCancellation`, refuses a
+malformed identifier before opening the database, refuses a terminal job
+(cancelling one would rewrite history rather than stop anything), refuses a job
+in another workspace, and writes a `job / cancel-request` entry to the same audit
+log every other decision goes to. Messages name no path and no tenant. Exit code
+is 0 only when a cancellation was actually requested.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/domain/task-scope.ts` | **New.** Scope vocabulary, so the domain can name a scope without importing the application layer |
+| `src/domain/run-plan.ts` | `RunPlanScope`, optional `scope`, `requirePlanScope`, `RunPlanScopeMissingError` |
+| `src/application/run-plan-service.ts` | `scope` in the hashed projection; scope validation |
+| `src/application/platform-execution-policy.ts` | `planExecutionPolicy(plan)` |
+| `src/application/seo-automation-service.ts` | Name resolution and refusal; scope frozen into the draft; readiness, approval and enqueue judge the plan |
+| `src/application/execution-runtime.ts` | Policy rebuilt per job from the plan |
+| `src/application/task-scope.ts` | Re-exports the moved vocabulary; every existing importer unaffected |
+| `src/worker/job-execution-handler.ts` | Pre-execution readiness gate → `REVIEW_REQUIRED` |
+| `src/worker/worker-lifecycle.ts` | Supplies Screencast and workbook-write capability availability to the final worker gate |
+| `src/cli/job-cancel-command.ts` | **New.** The local cancel command |
+| `src/cli/main.ts`, `package.json` | `job-cancel` dispatch and `job:cancel` script |
+| `src/transport/mcp/schemas.ts` | `targetDisplayNames` on `create_run_plan` |
+| `src/transport/mcp/tool-registry.ts` | Field wired through; both descriptions updated |
+| `src/transport/mcp/error-mapper.ts` | `PLAN_SCOPE_MISSING`, `TARGET_NAMES_AMBIGUOUS` |
+| `scripts/mcp-surface-manifest.json` | Regenerated from the running code, never hand-edited |
+| `tests/run-plan-scope.test.ts` | **New**, 10 tests |
+| `tests/job-cancel.test.ts` | **New**, 9 tests |
+| `tests/execution-fixture.ts`, `tests/execution-runtime.test.ts`, `tests/worker-execution.test.ts` | Fixtures record a scope — they failed closed without one, which is the fix working |
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Typecheck | **PASS** |
+| Unit tests | **595 / 595** (574 → 593 for plan-scope and cancellation, → 595 for complete worker dependency gating) |
+| Python skill tests | **118 / 118** |
+| Lint `src/` and `tests/` | **0 errors** |
+| Lint whole repo | **332**, unchanged, all pre-existing under `scripts/` — outstanding item 4 |
+| Prettier | clean |
+| PowerShell validator, throwaway static-bearer server | **97 / 97**, exit 0, after the schema change |
+
+The 21 new tests cover the properties that make this trustworthy: the
+scope survives drafting, approval, hashing, queueing and worker reconstruction;
+any change to the names, scope, hostname or stage list invalidates the hash and
+the approval; and a cancellation-requested job is **claimed** and reaches
+`CANCELLED` with an execution runtime that throws if it is ever constructed —
+which is how "no browser was opened" is asserted rather than assumed. They also
+prove that a `FULL` job with either Screencast or workbook-write capability
+unavailable reaches `REVIEW_REQUIRED` before any platform stage runs.
+
+One incidental defect surfaced while writing those tests: a fixture drove
+`QUEUED → COMPLETED`, which the queue correctly refuses. The refusal escaped a
+`try` that had no `finally`, leaking a database handle, and the resulting Windows
+`EPERM` on cleanup masked the real error. Both were fixed. A test harness that
+leaks on the failure path reports the wrong failure.
+
+### Still not done
+
+`start_pilot` has **not** been run against the real queue, no worker has been
+started, and §40's Stage A and Stage B remain unexecuted. Public HTTPS
+deployment has not begun. The three blockers in §38 stand: the evidence privacy
+review is unattested, no canonical public hostname is chosen, and Claude.ai
+static-header availability is unverified.
+
+---
+
+## 42. Claude Desktop extension — a bridge, and deliberately nothing more
+
+Claude Code is blocked by organization policy (§39), but Claude Desktop is not,
+and it can install a local extension. This closes the gap the protocol
+validation left open: the surface was proven and unreachable by any model.
+
+**Nothing in the application changed.** No tool was added, no schema altered, no
+browser logic written. The extension is a transport shim.
+
+### The design decision, in one line
+
+**The bridge adds nothing, and that is the whole of its value.**
+
+A tool defined in a bridge is a capability the application's scope checks, its
+audit log and its two approval gates never see. So the bridge defines none. It
+moves JSON-RPC messages between Claude Desktop's stdio and the application's
+loopback HTTP endpoint, attaches the Authorization header, and stops.
+
+| It does | It never does |
+|---|---|
+| Forward stdio ↔ Streamable HTTP | Define a tool, prompt or schema |
+| Attach `Authorization` to loopback | Open a browser or hold Playwright |
+| Echo the negotiated protocol version | Touch a workbook, file or SQLite row |
+| Redact before any diagnostic | Retry, cache, or reshape a result |
+
+It holds no Playwright import, knows no platform and opens no page. The
+application performs every browser action itself, in the worker process, and
+that boundary is what the bridge exists to keep rather than to cross. Two
+hundred lines of dependency-free JavaScript, shipped inside the bundle exactly
+as written, so anyone who installs it can read the whole of what handles their
+token.
+
+### Loopback is enforced against an IP literal, not a name
+
+`localhost` is refused. The rule is not "looks local", it is **"cannot be
+redirected"**: a hostname has to be resolved, resolution is not this process's to
+control, and a bearer token forwarded to whatever a `hosts` entry or a DNS
+answer happens to name is a token sent somewhere nobody chose. Only
+`127.0.0.0/8` and `[::1]` literals are accepted, and the check runs at
+construction — before any request — so a misconfiguration cannot leak the
+credential even once.
+
+### The token
+
+Configured as a `sensitive` string in `user_config`, so Claude Desktop keeps it
+in the OS keychain. It reaches the bridge through the child process
+**environment**, never as an argument: an argument is visible in the process
+list to every user on the machine. It has no default, is `required`, and the
+bridge exits 2 with an actionable message when it is absent.
+
+Every diagnostic passes through `redact` first, in two layers that fail
+differently: an exact-value pass that catches the token this process holds
+wherever it appears, and a pattern pass that catches a credential this process
+never saw — one echoed back by something in front. Neither alone is enough.
+
+**One defect this found in itself.** The pattern pass matches the sequence
+`bearer <word>`, so the loopback refusal — which used the phrase "bearer token"
+in prose — came out as "forwards a Bearer [redacted] and may only…". Safe, but
+unreadable, and that refusal is the one an operator most needs to act on. The
+wording was changed to avoid the sequence; the pattern was **not** loosened, and
+a test now asserts that message survives redaction unchanged.
+
+### Files
+
+| File | Purpose |
+|---|---|
+| `extension/manifest.json` | MCPB manifest v0.3. Node server, sensitive token, loopback default |
+| `extension/server/bridge.mjs` | The entire bridge. Zero dependencies |
+| `scripts/pack_extension.py` | Validates, scans for secrets, packs the `.mcpb` |
+| `tests/extension-bridge.test.ts` | 21 tests, driven against a real MCP server |
+| `eslint.config.mjs` | Lints `extension/**` — new code does not join the untyped-`scripts/` backlog |
+| `.gitignore` | `dist/` — the bundle is a build output |
+
+### Build
+
+```bash
+npm run extension:pack          # -> dist/seo-automation.mcpb
+```
+
+The packer refuses to build rather than ship something broken: a manifest
+missing a required field, an entry point that does not exist, a non-loopback
+default endpoint, a token field not marked `sensitive` or carrying a default, a
+token passed as an argument, or **any file whose contents look like a
+credential**. That last one matters most — a bundle is a file people move
+around, and a token baked into one would travel with it.
+
+### Install
+
+1. Claude Desktop → **Settings → Extensions → Advanced settings → Install
+   Extension**.
+2. Choose `dist/seo-automation.mcpb`.
+3. Set **MCP endpoint** to `http://127.0.0.1:3000/mcp` (the default).
+4. Set **Bearer token** to the token from `npm run token:generate`. Paste it
+   into the settings field only — never into a chat.
+5. Enable the extension.
+
+The application must already be running:
+
+```bash
+npm run mcp:start -- --config config/runtime.static-bearer.json
+```
+
+If it is not, every call answers `-32010` with "Cannot reach the SEO Automation
+MCP server… Is it running?" rather than hanging.
+
+### Validate, read-only first
+
+Ask Claude Desktop, in this order, and stop at the first surprise:
+
+1. *"List the tools you have from the SEO Automation extension."* — expect
+   **exactly eleven**, the names in §39.
+2. *"Call check_readiness."* — expect `ready`, `taskScope`, `platforms`,
+   `dependencies`, `activeJobs`.
+3. *"Call get_run_status for job id `desktop-check-no-such-job`."* — expect a
+   sanitized `NOT_FOUND` / `UNKNOWN_JOB`.
+
+Nothing above uploads, approves, starts, resumes, downloads, opens a browser or
+changes application data. **Do not ask for `start_pilot`, `approve_pilot` or
+`start_batch`.** They are reachable — they are part of the eleven — and the
+protection is the application's approval gates, not their absence.
+
+### Remove
+
+Claude Desktop → Settings → Extensions → SEO Automation → Uninstall. That
+deletes the bundle and the stored token. Nothing in the repository or the
+application is affected; `npm run token:rotate` retires the token itself.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Typecheck | **PASS** |
+| Unit tests | **616 / 616** (595 → 616) |
+| Extension bridge suite | **21 / 21** |
+| Python skill tests | **118 / 118** |
+| Lint `src/`, `tests/`, `extension/` | **0 errors** |
+| Lint whole repo | **332**, unchanged, all pre-existing under `scripts/` |
+| Prettier | clean |
+| Real spawned bridge process | 11 tools forwarded, notification produced no line, exit 0, no token in stdout or stderr |
+| Process-level fail-closed | non-loopback, `localhost` and missing token each exit 2 |
+
+The 21 tests cover what was asked: exactly eleven forwarded tools; deep schema
+parity against `scripts/mcp-surface-manifest.json`; loopback-only enforcement
+including the `localhost` refusal; authentication failure carrying no credential;
+redaction of the exact token, an `Authorization` header and a foreign bearer
+value; connection failure answering rather than hanging; and clean shutdown that
+drains in-flight work before settling.
+
+The tests import **the same `.mjs` the bundle contains**, not a compiled copy,
+so they exercise the shipped artifact. Separately, the bridge was driven as a
+real spawned process against a throwaway static-bearer server on a spare port
+with a disposable token and a temporary queue, all deleted afterwards.
+`runs/queue.db` was not opened.
+
+### Remaining remote-deployment work
+
+This extension is **loopback only**. It does not make the application remotely
+reachable and does not advance public deployment; it makes the local application
+reachable by a model on the same machine.
+
+Everything in §38 still stands, and public HTTPS deployment has not begun:
+
+1. **The evidence privacy review (§31) is unattested.** The deployment preflight
+   reports NO-GO until the operator attests it.
+2. **No canonical public hostname is chosen.** `resourceUri` is still
+   `https://seo-mcp.invalid/mcp`.
+3. **`allowedHosts` still carries `127.0.0.1` and `localhost`.** Both must go
+   before the endpoint is public.
+4. **Claude.ai static-header availability is unverified** (§37). If a hosted
+   client is ever needed, that answer decides whether OAuth mode is required —
+   and OAuth mode is complete and waiting.
+
+A remote deployment would also make this bridge unnecessary rather than
+adaptable: it refuses non-loopback endpoints by design, so reaching a public
+endpoint means a hosted connector, not a wider bridge.
+
+## 43. The Claude skill, rebuilt as thin orchestration — 2026-09-07
+
+With the extension installed and validated (§42), the skill was the last place
+still describing the old architecture. It taught a model to drive a browser
+itself, and it shipped five executable Python scripts that duplicated what the
+application now owns.
+
+**Nothing in the application changed.** No tool, no schema, no policy. The skill
+is documentation; this section records what it now says and how that is kept
+true.
+
+### The design decision, in one line
+
+**The skill coordinates and the application acts, so the skill ships no code.**
+
+A bundled script is a second implementation of a rule the application already
+enforces. Two implementations of a classification rule drift, and when they do
+the model's copy wins in the conversation while the application's copy wins in
+the workbook — and nobody can see the disagreement. So the skill now contains
+markdown and one icon, and nothing that runs.
+
+### What was removed
+
+| Removed | Why |
+|---|---|
+| `scripts/inspect_workbook.py` (32 KB) | `inspect_workbook` does this, sanitized |
+| `scripts/classify_citations.py` (18 KB) | The application classifies, inside the run |
+| `scripts/update_workbook.py` (24 KB) | The application writes and verifies its own output |
+| `scripts/checkpoint.py` (14 KB) | The durable queue is the checkpoint authority |
+| `scripts/execution_key.py` (5 KB) | Execution keys are minted by the planner |
+| `tests/test_regressions.py`, `tests/test_run_hardening.py` (55 KB) | They tested the removed scripts |
+| `requirements.txt` | Nothing in the skill runs any more |
+| `references/mcp-prerequisites.md` | It configured Playwright MCP and a browser profile |
+| `references/execution-modes.md` | Mode B *is* this application; the choice is gone |
+| `references/script-contracts.md` | Contracts for scripts that no longer exist |
+| `references/platform-workflows.md`, `references/evidence-and-screencast.md` | Step-by-step browser operation |
+| `agents/openai.yaml` | It declared the skill for OpenAI products, where this connector does not exist |
+
+The typed `APPROVE MAPPING` / `APPROVE PILOT` protocol went with them. Approval
+is now a tool call bound to a plan hash, which is a gate the application can
+enforce rather than a phrase a transcript can contain.
+
+### What the skill now says
+
+`skill/SKILL.md` plus five references, all rewritten:
+
+| File | Carries |
+|---|---|
+| `SKILL.md` | The eleven operations, the ordered run, Workflow A (one-row pilot), Workflow B (recovery), the two gates, status vocabulary, prohibited actions |
+| `references/mcp-operations.md` | Every tool's exact parameters, returns, and the error codes worth recognising |
+| `references/approval-gates.md` | What each gate asserts, and what makes an approval stale |
+| `references/statuses-and-recovery.md` | Job states, the twelve stages, every blocker code in plain English, the resume protocol |
+| `references/what-the-application-does.md` | How a citation is decided and how output is written — explanatory only, nothing to call |
+| `references/example-conversations.md` | Five worked conversations, including a refusal and a recovery |
+
+Two things it is careful about, because both were wrong in an earlier draft:
+
+- **`COMPLETED` is a job; `VERIFIED` is a row.** There is no `BLOCKED` job state.
+  Blocking is reported as `WAITING_FOR_OPERATOR`, `REVIEW_REQUIRED`, or a
+  `blockerCode` on an execution, and the skill names all three rather than
+  inventing a state the status never returns.
+- **Task scope is server policy, not a parameter.** The skill tells the model to
+  ask what the operator wants measured, then check `taskScope` on the returned
+  plan and say plainly that a mismatch is a machine setting somebody must change.
+  It never tries to send one.
+
+### How it is kept true
+
+`tests/skill-package.test.ts` — 10 tests, run by `npm run test:unit` — compares
+the skill against `scripts/mcp-surface-manifest.json`, the same manifest
+`tests/mcp-surface-manifest.test.ts` compares against the running server. The
+chain is **server → manifest → skill**, so renaming a tool or changing a schema
+now fails the build in the skill as well as in the protocol validator.
+
+The tests assert: all eleven exact names present in `SKILL.md` itself; no
+operation named that the application does not offer; every documented parameter
+and required-flag equal to the tool schema's; obsolete names absent; no
+browser-driving or bundled-script instruction; no executable file in the tree;
+both gates present and separately asked; `start_batch` after `approve_pilot` in
+the taught order; `VERIFIED` required before completion and download; and no
+token, digest or machine path anywhere in the bundle.
+
+Each negative assertion was mutation-checked — a violation was introduced, the
+test failed, the file was restored — because a negative test that cannot fail is
+not a test.
+
+`scripts/pack_skill.py` (`npm run skill:pack`) repeats the same validation at
+pack time and refuses to write a bundle that fails it, so a skill can never be
+shipped from a working tree the suite would have rejected. It writes a
+deterministic zip (fixed timestamps) to `dist/seo-automation.skill`.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Typecheck | **PASS** |
+| Unit tests | **626 / 626** (616 → 626) |
+| New skill suite | **10 / 10**, every negative assertion mutation-checked |
+| Lint `src/`, `tests/`, `extension/` | **0 errors** |
+| Prettier | clean (`package.json` remains unformatted, as it was before) |
+| Packed bundle | 7 files, 21,613 bytes, no executable content |
+| Secret sweep of packed bytes | only the prohibition text itself matches "bearer token" |
+| Live pilot | **not run** |
+| `runs/queue.db` | **not opened**; unchanged since 2026-09-05 |
+
+### To install
+
+Upload `dist/seo-automation.skill`. The old
+`seo-automation.skill` in the operator's Downloads folder is superseded and
+should not be uploaded again — it still teaches browser driving.
+
+The skill is useless without the connector: it names eleven operations and
+forbids every alternative, so on a client where the SEO Automation extension
+(§42) is not installed it will say so and stop, which is the intended behaviour.
+
+## 44. First Claude Desktop workflow attempt: inspection response projection fixed (2026-09-07)
+
+The first model-driven workflow through the installed Desktop Extension and
+uploaded Skill successfully called `upload_workbook` and stored a one-row
+synthetic workbook. `inspect_workbook` then failed closed with correlation ID
+`b2709a0e-891b-49cc-85af-977c39dd18f5`; no plan or execution was started.
+
+The server-side correlation record identified the precise cause: the canonical
+Python inspector includes its absolute input `path` for local CLI diagnostics,
+and `WorkbookGateway.inspect()` returned that field inside the otherwise
+sanitized inspection. The MCP response sanitizer correctly withheld the entire
+response rather than exposing a server path.
+
+The application projection now removes `path` recursively together with
+`prompt` and `prompt_preview`. The boundary sanitizer remains unchanged and
+fail-closed. `FakeInspectorRunner` now emits a production-shaped absolute
+Windows path, so both the service tests and real MCP protocol test exercise the
+regression rather than relying on a fake that omitted the hazardous field.
+
+Verification against an isolated build while the live server held `.build`:
+
+| Check | Result |
+|---|---|
+| Typecheck | **PASS** |
+| Focused service, MCP protocol and transport-tool tests | **39 / 39** |
+| Browser or worker launched | **No** |
+| Plan, approval or job created by the failed call | **No** |
+
+The live server must be stopped, the normal `.build` regenerated, and the
+server restarted before retrying the same `inspect_workbook` call. The already
+stored opaque workbook ID can be reused; a second upload is neither needed nor
+desired.
+
+The first successful plan response then exposed a second projection defect:
+`proposedPilot` appeared as `[CIRCULAR]`. The service intentionally reuses the
+same summary object as both `plannedRows[0]` and `proposedPilot`; this is an
+alias, not a cycle. `sanitizeResponse` used a global visited set and therefore
+mistook the second occurrence for a circular reference. It now tracks only the
+active recursion stack, removing an object after its subtree is scrubbed. A
+real ancestor reference is still rendered as `[CIRCULAR]`, while repeated safe
+objects are projected in full. The MCP workflow test now asserts that the
+proposed pilot is an object deeply equal to the first planned row. Typecheck and
+the 27 affected MCP tool/protocol tests pass from an isolated build.
+
+The first worker attempt then stopped at `READY` with
+`BROWSER_SESSION_UNAVAILABLE`; no submission occurred. This was not a login
+blocker. Production composition created one `PlaywrightBrowserSessionManager`
+to open the persistent context and a second manager for the platform page
+resolver. Because live session IDs are manager-owned in-memory state, the
+resolver could never find the session that had just been opened. A new
+`RoutedBrowserSessionManager` now caches one manager per tenant workspace and
+routes each session ID back to the exact manager that opened it. It retains
+tenant isolation and removes the route when the session closes.
+
+Two adjacent resume/status defects were closed before retrying live:
+
+* an explicitly queued `RESUME` may re-attempt a prior `HUMAN_CLEARABLE` stage;
+  replaying the original job still may not clear it, and all review/terminal
+  blockers remain non-retryable;
+* SQLite-backed status now reconstructs per-execution progress from the
+  approved plan and durable checkpoint journal when the queue has aggregate
+  counters only. Merely reading a queued job does not create a run directory.
+
+Successive resumes now retain the original job ID as their checkpoint origin,
+rather than creating a new run identity on the second resume. Typecheck and 48
+focused router, orchestrator, runtime, worker and MCP tests pass from an
+isolated build. The original pilot remains `WAITING_FOR_OPERATOR`; it must be
+resumed after rebuilding both server and worker from this source. No prompt was
+submitted by the failed attempt.
+
+The corrected worker then submitted the synthetic prompt exactly once and
+stopped at `ANSWER_STABLE` with `DURABLE_IDENTITY_AMBIGUOUS`. Durable evidence
+shows one verified user turn, while history reconciliation saw 23 apparent new
+conversations. The cause is a lazy/hidden sidebar baseline: an empty baseline
+makes every subsequently loaded history entry appear new. The old algorithm
+stopped on candidate count alone.
+
+Future runs now reconcile multiple apparent candidates read-only. Each existing
+conversation is checked for exactly one user turn equal to the approved prompt
+and an existing answer; exactly one match recovers the durable identity, zero
+remains unresolved, and two matches remain ambiguous. This path never types or
+submits. A regression test covers many candidates with one exact match, while
+the existing two-exact-match test continues to stop as ambiguous. Typecheck and
+101 focused ChatGPT, router, orchestrator, runtime, worker and MCP tests pass.
+
+The consumed job `job-226d9fd8-f7f1-42be-8478-98e16cb0c1ab` remains
+`REVIEW_REQUIRED` after completing READY, SUBMISSION_ARMED and SUBMITTED. It
+must not be resumed or resubmitted. A subsequent live proof must use a new
+synthetic workbook/prompt so its execution identity is distinct.
+
+## 44. Three-platform integration test prepared, and a batch that repeated the pilot — 2026-09-07
+
+Preparation only. **No server, worker or browser was started, no job was queued
+and no execution ran.** The workbook exists and the code path it will exercise
+was corrected first.
+
+### The defect: `start_batch` re-queued the completed pilot
+
+`startBatch` enqueued `plan.executions` — every approved execution, including
+the one the pilot had just completed. On a three-row plan the batch would have
+carried all three rows, and row 1's prompt would have been submitted to ChatGPT
+a second time.
+
+**Nothing downstream would have caught it.** The obvious objection is that the
+orchestrator replays checkpoints, so a completed execution would be skipped. It
+would not, and the reason is `runIdFor`:
+
+```ts
+const origin = job.resumesJobId ?? job.jobId;
+return `run-${origin}-${executionKey.slice(0, 16)}`;
+```
+
+Checkpoints are keyed by run identity, and a run identity is derived from the
+job. A RESUME job inherits the original job's identity — which is precisely what
+makes resume safe — but a BATCH job is a **new** job with **no** `resumesJobId`.
+Its run identity differs from the pilot's, so the pilot's `SUBMITTED` checkpoint
+is invisible to it, and the execution starts again from `READY`.
+
+The result would be the contaminated duplicate the entire stage protocol exists
+to prevent: a second answer to an already-answered prompt, overwriting a
+`VERIFIED` row, with `CONTAMINATED_DUPLICATE_SUBMISSION` never raised because
+nothing could see the first submission.
+
+### The fix
+
+`SeoAutomationService.productionExecutions` now subtracts the approved pilot
+job's execution keys from the plan before the batch is enqueued.
+
+It is done here, and not in the worker, because this is the only place that
+holds both the plan and the pilot approval that names the job. The worker sees a
+job, not an approval.
+
+It fails closed in three ways, each costing a re-plan rather than a live
+resubmission:
+
+| Condition | Answer |
+|---|---|
+| Approval unreadable | `PILOT_NOT_APPROVED` |
+| Pilot job missing, or belonging to another plan | `UNKNOWN_JOB` |
+| Pilot job not `COMPLETED` | `PILOT_NOT_APPROVED` |
+| Nothing left after subtraction | `NO_ELIGIBLE_ROWS` |
+
+That last row is the single-row plan: the pilot was the whole of it, so a batch
+would only repeat it. Refusing is the honest answer — queueing an empty job
+would report success for work that does not exist.
+
+A resumed pilot is handled by the same subtraction: `approve_pilot` accepts any
+`COMPLETED` job on the plan, a RESUME job carries the same execution keys as the
+pilot it continues, and those keys are what get subtracted.
+
+### Tests
+
+Three, in `tests/seo-automation-service.test.ts`:
+
+- the existing pilot-approval test now expects `executionCount` **1**, not 2 —
+  that assertion had codified the defect;
+- a new test asserting the batch's execution keys equal the plan's *minus the
+  pilot's*, by identity rather than by count, because a batch that dropped some
+  other row would also have the right length;
+- a new test asserting `NO_ELIGIBLE_ROWS` when the pilot ran the only row.
+
+All three were mutation-checked: with `plan.executions` restored, all three
+fail; with the fix in place, all three pass.
+
+### The workbook
+
+`scripts/new_test_workbook.py` gained `--platforms`, so one generator with one
+set of safety checks now produces the single-row workbook (§40, unchanged
+default) and this three-row one.
+
+Two properties are deliberate:
+
+- **One prompt per platform, all different.** Three rows sharing a question would
+  make a duplicate submission indistinguishable from a correct second row —
+  exactly what this test must be able to tell apart.
+- **The prompt case token is generated independently of the run tag.** It was
+  previously derived from it, which put a substring of the target hostname into
+  the prompt text being scored against that hostname. Now no part of a prompt
+  appears in the hostname or its display name.
+
+The hostname's first label carries hyphens, so `create_run_plan` cannot derive a
+display name from it without guessing and refuses — `TARGET_NAMES_AMBIGUOUS`.
+The generator prints the display name to supply, which exercises the
+`targetDisplayNames` path rather than the derived one.
+
+Every output column is empty, so all three rows classify `ELIGIBLE`.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build | **PASS** |
+| Typecheck | **PASS** |
+| Unit tests | **632 / 632** |
+| Batch-exclusion tests | **3 / 3**, each mutation-checked |
+| Lint, changed files | **0 errors** |
+| Lint, `src/` `tests/` `extension/` | **0 errors** (see below) |
+| Prettier, changed files | clean |
+| Prettier, whole repo | 414 files, pre-existing |
+| Server / worker / browser | **not started** |
+| Jobs queued | **none** |
+| `runs/queue.db` | **not opened** |
+
+### The two lint errors in the untracked test file
+
+Several test files were modified in the working tree between sessions, and
+`tests/routed-browser-session-manager.test.ts` was added by someone else. It
+carried two lint errors, unrelated to the batch fix, and they were repaired on
+request:
+
+- **`_request` unused.** Dropped the parameter. A method with fewer parameters
+  still satisfies the interface, and `tests/fake-workbook-tools.ts` already drops
+  unused parameters the same way.
+- **`this` aliased to `self`.** Replaced with arrow-function closures, which
+  capture `this` lexically.
+
+`state` was kept as a getter rather than flattened to a value, because
+`RoutedBrowserSessionManager` forwards it through a getter of its own and a
+snapshot would make the double disagree with the thing it doubles. **No test
+covers that**, though: snapshotting it leaves both tests passing, because the
+rejection they observe comes from the router deleting its session-owner entry on
+close. Worth a test if that file's author wants one.
+
+## 45. Cancellation could be requested but never finished — 2026-09-07
+
+Two live jobs were stuck, both cancellation-requested and both non-terminal:
+
+| Job | State | `cancellationRequested` |
+|---|---|---|
+| `job-55bcdf30…` | `WAITING_FOR_OPERATOR` | true |
+| `job-226d9fd8…` | `REVIEW_REQUIRED` | true |
+
+`worker:once` left both exactly as they were, so `check_readiness` kept
+reporting `activeJobs: 2` and nothing could be started.
+
+### Root cause: a request with no observer
+
+`requestCancellation` deliberately records a **request** and never changes state.
+Its comment says why, and the reasoning is sound:
+
+> A request, not a state change. The worker observes it at the next safe stage
+> boundary; interrupting mid-stage could leave a submitted prompt whose effect
+> nobody recorded.
+
+The worker is therefore the observer. But there is only one path by which a
+worker ever looks at a job, and it is `claimNext`:
+
+```sql
+SELECT * FROM jobs WHERE state = 'QUEUED' ORDER BY created_at ASC LIMIT 1
+```
+
+**Only QUEUED rows are ever candidates.** A job resting in
+`WAITING_FOR_OPERATOR` or `REVIEW_REQUIRED` is not QUEUED and never becomes
+QUEUED — both states have exactly two successors, `CANCELLED` and `FAILED`, and
+neither is reachable without a worker. So the request was recorded against a job
+no worker would ever look at again.
+
+Not a race and not corruption: the request protocol assumed an observer that
+those two states do not have. `runs/queue.db` was consistent throughout.
+
+Worth noting what was **not** wrong. `WAITING_FOR_OPERATOR → CANCELLED` and
+`REVIEW_REQUIRED → CANCELLED` were already legal transitions; `listActive`
+already excluded `CANCELLED`; and a terminal job already refused cancellation.
+The domain was right. Only the observer was missing.
+
+### The fix
+
+`SqliteJobQueue.finalizeCancellations(now?)`, called by `WorkerLoop.runOnce`
+**before** `claimNext`.
+
+It moves cancellation-requested jobs straight to `CANCELLED` in one transaction
+each — no claim, no lease, no plan load, no browser, no stage, no workbook, no
+upload. Placing it ahead of the claim is what guarantees that: the handler is
+the only thing that does any of those, and it is never reached.
+
+Scope is deliberately two states, and the other three are each left alone for a
+reason:
+
+| State | Who cancels it | Why not the finalizer |
+|---|---|---|
+| `WAITING_FOR_OPERATOR` | **the finalizer** | had no observer |
+| `REVIEW_REQUIRED` | **the finalizer** | had no observer |
+| `QUEUED` | `JobExecutionHandler`, first thing it does | never stranded; it is a claim candidate, and the existing path cancels it before a plan is loaded or anything is opened |
+| `STARTING` / `RUNNING` | `JobExecutionHandler`, at its boundary | something may be in flight; only the handler knows what has been submitted |
+
+The first draft included `QUEUED`. It was removed: that path was not broken, and
+`tests/job-cancel.test.ts` asserts the worker "reaches the job and decides,
+rather than the job never being looked at" — a deliberate design choice, not an
+accident, and not this defect's to overturn. The narrowed version leaves every
+existing test passing untouched.
+
+Two further guards, both tested: the finalizer skips any row with a
+`claim_owner`, and each update carries a conditional `WHERE state = ?` so a
+worker claiming between the read and the write makes it a clean no-op — the same
+idiom `claimNext` uses to lose a race.
+
+History is appended, never rewritten. The operator's `cancellation requested`
+event stays; `cancellation finalized` becomes the next one.
+
+### Tests
+
+`tests/cancellation-finalization.test.ts`, 10 tests: finalization from
+`WAITING_FOR_OPERATOR` and from `REVIEW_REQUIRED`; `QUEUED` left to the claim
+path and still claimable; a claimed job untouched; terminal jobs unchanged with
+no event added and their `finishedAt` intact; history appended byte for byte;
+`listActive` and `countActiveGlobally` both dropping to zero without either job
+being deleted; the worker finalizing both jobs in **one** pass with a handler
+that throws if invoked; and a pass that finalizes one job while still claiming a
+genuinely runnable one.
+
+`JOB_STATES` is asserted against the expected non-terminal set, so a ninth state
+added later fails here rather than stranding another job. There is no
+`RETRYABLE_FAILURE` state in this domain; the eight states are unchanged.
+
+**Mutation-checked, twice:**
+
+| Mutation | Result |
+|---|---|
+| `FINALIZABLE_STATES` reduced to `["QUEUED"]` — the original defect exactly | **6 of 10 fail**, including both stranded-state tests and the readiness test |
+| Fix present but `WorkerLoop` never calls it | **2 of 10 fail** — both worker tests |
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **642 / 642** (632 → 642) |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier, changed files | clean¹ |
+| Browser started | **no** |
+| Pilot executed | **no** |
+| Plan `plan-afe8f985…` rev 1 | **untouched**; gate 1 approval intact |
+
+¹ `src/persistence/sqlite-job-queue.ts` fails `prettier --check` because the file
+has CRLF line endings, which predates this change (verified by stashing it). Its
+content is byte-identical to Prettier's output otherwise. Converting it would
+rewrite all 727 lines for nothing.
+
+### Finalizing the two live jobs
+
+Both already carry `cancellationRequested: true`, so nothing needs re-requesting:
+
+```
+npm run worker:once
+```
+
+**One invocation clears both.** Every pending cancellation is finalized in the
+same pass — they are independent single-row transactions with nothing to
+execute. Only the *claim* is limited to one job per pass.
+
+Then confirm `check_readiness` reports `activeJobs: 0`. If a cancellation ever
+needs requesting again:
+
+```
+npm run job:cancel -- --job-id <ID> --config config/runtime.local.json
+```
+
+## 46. A pilot refused at WRITTEN — the write path assumed one workbook's columns, 2026-09-08
+
+### The live failure
+
+`job-32a12b42`, the pilot for `plan-afe8f985` revision 1, scope FULL, ChatGPT
+row 2. Ten stages complete — `READY` through `SHARE_URL` — then:
+
+```
+next incomplete stage : WRITTEN
+blocker               : WRITE_PLAN_REJECTED
+message               : The workbook write was refused; nothing was written
+```
+
+The prompt was submitted exactly once, the answer classified, the screenshot
+captured and uploaded, and the share URL held. Only the write was refused, and
+no output was registered.
+
+The sanitized blocker is deliberately generic, so the cause was read out of the
+code rather than the message: that exact wording is the `writeCopy` catch branch
+in `workbook-stage.ts`, reached when the Python writer exits 3 with
+`PLAN_REJECTED`.
+
+### Root cause: one workbook's column letters, hard-coded
+
+The write path assumed the **standard workbook** — `STANDARD_WORKBOOK_HEADERS`,
+which keeps the prompt at G and outputs at H/I/J/K/L/N — and hard-coded those
+letters in four places: the output map and model column in
+`workbook-write-plan-builder.ts`, `PROTECTED_WORKBOOK_COLUMNS`, the guard
+reader's refusal of column G, and `toPythonPlan`'s `column === "G"` test.
+
+The benchmark workbook is laid out differently:
+
+| Field | Standard | Benchmark |
+|---|---|---|
+| Prompt | **G** | **B** |
+| Citation | J | F |
+| Cited URL | K | G |
+| Competitors | L | H |
+| Evidence | N | I |
+| Score | H | J |
+| Named position | I | K |
+
+So the builder injected the approved prompt as the guard for column **G**, the
+projection hashed it, and the writer compared that digest against what G
+actually holds in this workbook — "Citation URL", empty on an unrun row.
+`sha256("") != sha256(prompt)`, `PRECONDITION_MISMATCH`, `PLAN_REJECTED`, exit 3,
+nothing written.
+
+**The refusal was the system working.** Had the guard passed, every value would
+have been written into the wrong column — score into "Competitors", citation into
+"Score" — and the row would have been reported verified. The guard is the only
+thing that stood between a layout assumption and a silently corrupted workbook.
+
+Two further consequences of the same assumption:
+
+- **A prompt could have been copied into a plan file in the clear.** Only column
+  G was hashed, so a prompt living anywhere else was emitted verbatim into the
+  temporary plan JSON — against DECISIONS.md decision 2.
+- **The read-back could not run at all.** `readColumns` refused column G
+  unconditionally, and G is a legitimate output column here.
+
+`assertStandardWorkbookHeaders` exists and would have caught the mismatch at
+upload. **It is exported and never called anywhere in `src/`** — a declared
+precondition that nothing enforced, discovered at the last stage after every
+irreversible step had already happened.
+
+### The fix: resolve the layout from the sheet's own headers
+
+`resolveWorkbookColumnLayout(mapping)` derives the prompt column, the output
+columns, the writable set and the protected set from the mapping
+`inspect_workbook.py` already reports. Writable is what the run fills; protected
+is every other column up to the last one the sheet uses.
+
+For the standard workbook it reproduces `PROTECTED_WORKBOOK_COLUMNS`,
+`WRITABLE_WORKBOOK_COLUMNS` and the old output letters **exactly** — asserted in
+`tests/workbook-layout-regression.test.ts`, so the constants and the resolver
+cannot drift. They remain as the documented reference layout; they are no longer
+an input to the write path.
+
+Threaded through: the stage resolves the layout before it guards or builds; the
+builder places outputs and the prompt guard by it; `toPythonPlan` hashes the
+plan's own `promptColumn`; the guard reader is told which column to refuse
+(`read_row_guards.py` gained `--prompt-column`, defaulting to G so existing
+invocations keep their meaning); and read-back reads the same resolved columns.
+The operator preflight resolves it the same way from the same mapping, so
+preflight and the run cannot disagree.
+
+The mapping is read through a new `WorkbookGateway.readColumnMapping`, which
+returns column letters only. `sanitizeInspection` strips every key named
+`prompt` — correct for prompt text, and it would have silently removed the
+prompt *column* from a mapping. That backstop was left exactly as it was.
+
+### A resume of this job would not have retried the write
+
+Found while proving the recovery: `WRITE_PLAN_REJECTED` carries disposition
+`REVIEW`, `deriveExecutionState` replays that disposition **from the checkpoint**,
+and the orchestrator's resume gate only re-attempted `HUMAN_CLEARABLE` blockers.
+`resume_run` would therefore have finalized the job as `OPERATOR_REVIEW` without
+touching WRITTEN — including after this fix was deployed.
+
+`RESUMABLE_REVIEW_BLOCKERS` now names the REVIEW blockers an explicit resume may
+re-attempt, and holds one code. `WRITE_PLAN_REJECTED` qualifies because its
+contract is not uncertain: the writer validates the entire plan before opening
+anything and exits 3 having written nothing, and no output is allocated. Nothing
+was submitted, written or uploaded, so re-attempting repeats none of them. The
+human decision is still required — it is the operator calling resume, which is
+the only thing that sets `resumeHumanClearable`.
+
+### Checkpoint-safe recovery procedure
+
+The job, its plan, its checkpoints and its Screencast artifact are untouched.
+Nothing here creates a pilot, submits a prompt or uploads evidence.
+
+```
+npm.cmd run build
+npm.cmd run worker:once -- --config config/runtime.static-bearer.json
+```
+
+Then, from the connector, `resume_run` with `jobId: job-32a12b42-...` and a
+**new** idempotency key, and `get_run_status` on the job the resume returns.
+
+What the resume does, and does not do:
+
+| Stage | On resume |
+|---|---|
+| `READY` … `SHARE_URL` | Replayed from checkpoints. Not re-executed. |
+| `SUBMITTED` | Already COMPLETED — the prompt is never sent again. |
+| `UPLOADED` / `SHARE_URL` | Already COMPLETED — no second Screencast artifact. |
+| `WRITTEN` | Re-attempted, using the existing classification and share URL. |
+| `VERIFIED` | Read-back of the new copy, cell by cell. |
+
+The source workbook is never opened for writing. The write goes to a staged
+temporary file, is hashed, and is renamed into a **new output copy**; the output
+is registered only after read-back verifies every intended cell, confirms the
+source fingerprint is unchanged, and confirms no protected column moved.
+
+After the pilot reaches VERIFIED: approve the pilot, then `start_batch`. The
+batch carries **Gemini and Perplexity only** — §44's fix subtracts the completed
+pilot execution, and `tests/seo-automation-service.test.ts` now pins that for
+this exact three-platform shape.
+
+### Tests
+
+`tests/workbook-layout-regression.test.ts` — 6 tests. The standard workbook
+resolving to exactly its constants; the benchmark workbook resolving to its own
+columns; a sheet with no prompt column refused rather than guessed at; the
+benchmark row writing to F/G/H/I/J/K and verifying, with the source
+byte-identical afterwards and exactly one registered output; the prompt hashed
+against the column that holds it and never requested from the sheet; and a moved
+prompt still refusing the write.
+
+`tests/post-capture-orchestration.test.ts` gained a run refused at WRITTEN that
+resumes at WRITTEN, finishes at VERIFIED, re-enters no platform stage and
+uploads no second artifact.
+
+The fake writer was the reason this shipped: it **skipped** the prompt-digest
+comparison, which is the one check that failed in production. It now hashes the
+live cell and compares, exactly as `update_workbook.py` does.
+
+**Mutation-checked, three ways:**
+
+| Mutation | Result |
+|---|---|
+| `toPythonPlan` hashes `"G"` again | 2 fail — including the prompt-in-the-clear check |
+| The builder injects the prompt guard at `G` again — the live defect | 2 fail, the write one reporting **the exact live message** |
+| Resume may not re-attempt a rejected write plan | the resume test fails |
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **650 / 650** (642 → 650) |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | new file clean; every edited file byte-identical to Prettier output apart from its pre-existing CRLF endings |
+| Worker / browser / resume / batch run | **no** |
+| Plan `plan-afe8f985...` rev 1 | **untouched**, still APPROVED, three executions |
+| Source workbook | still matches the approved fingerprint |
+| Checkpoints | 11 records, unchanged, last is `WRITTEN BLOCKED` |
+
+### Still assumed, and deliberately left
+
+`toPythonPlan` still sends `header_row: 1`. Every workbook in play has its header
+on row 1, and the inspector reports the real header row, so this is the same
+class of assumption and should be threaded through the layout next. It is not
+what refused this write, and widening the change to chase it would have meant
+altering the guard that protects the header row without a workbook to validate it
+against.
+
+## 47. The layout fix was right and still failed — an empty string is not a blank cell, 2026-09-08
+
+### The first fix passed its tests and was refused by the real workbook
+
+§46's layout fix was correct and is still in place. The resume it enabled,
+`job-bbc3f880` resuming `job-32a12b42`, reached the write and was refused again:
+
+```
+job     : job-bbc3f880 (resume of job-32a12b42)
+final   : REVIEW_REQUIRED
+message : The workbook write was refused; nothing was written
+```
+
+The message is the same as §46's, which is misleading and worth stating plainly:
+`workbook-stage.ts` emits **that one sentence for two different codes**. Only the
+checkpoint distinguishes them, and it did:
+
+| Attempt | Checkpoint | Blocker code |
+|---|---|---|
+| 2026-09-07 18:33 | seq 11 `WRITTEN BLOCKED` | `WRITE_PLAN_REJECTED` |
+| 2026-09-07 19:17 | seq 12 `WRITTEN BLOCKED` | **`WRITE_VALIDATION_FAILED`** |
+
+So the layout fix worked. The plan was accepted, the guard matched, the write was
+staged — and the writer's *own* read-back then failed.
+
+`.build` was verified to contain the layout fix before anything else was
+considered; the worker was not running stale output.
+
+### Second root cause: `""` is written as a blank cell and reads back as `null`
+
+Reproduced against the real `update_workbook.py` on a copy of the real workbook.
+Exit code 4, `WRITE_VALIDATION_FAILED`, `errors: []`, `protected_columns_verified:
+true`, and exactly one entry in `mismatches`:
+
+```
+cell H2 (Competitors)   intended: ''  (str)      observed: None  (NoneType)
+```
+
+Every other cell verified. The plan was never in question.
+
+`serializeWorkbookValues([])` returns `""`, and the builder wrote that for a
+multi-value field with no values. openpyxl stores an empty string as a **blank
+cell**, so the writer's read-back observes `None`, compares `"" != None`, and
+reports `WRITE_VALIDATION_FAILED` for a cell it wrote exactly as instructed. The
+staged file is discarded; nothing reaches the destination and the source is never
+opened for writing.
+
+The live row had **two** such fields — the classification recorded 0 target URLs
+and 0 competitors — so both G2 and H2 were unverifiable.
+
+This is a self-inflicted contradiction, not a workbook problem: the write plan
+asked for something the storage format cannot represent, and the verification
+correctly refused to confirm it.
+
+### Why the first round of tests missed it
+
+`FakeWorkbookTools.update` stored each update in a map and read it straight back,
+so `""` round-tripped as `""` and verified. **Every §46 test drove that fake.**
+The one behaviour that mattered — how a value survives an openpyxl round trip —
+existed only in the real writer, and no test ran it.
+
+§46 already recorded the same lesson about a different check: the fake skipped
+the prompt-digest comparison, which was the check that failed in production. The
+fake was fixed for that and still could not have found this. A double is only as
+good as the behaviours it reproduces, and value round-tripping was never one of
+them.
+
+### The fix
+
+One line, at the single point where every output value is emitted:
+
+```ts
+value: value === "" ? null : value,
+```
+
+A field with nothing to say means a blank cell, and `null` is what a blank cell
+is. `update_workbook.py` already accepts `None` (`ALLOWED_VALUE_TYPES`) and
+compares it equal on read-back. The workbook contract already said this in
+words — "Leave the cell blank when the answer names no other provider" — and the
+builder was writing an empty string instead.
+
+Verified against the real writer with the live row's values: exit 0,
+`WRITE_VERIFIED`, 0 mismatches, `protected_columns_verified: true`.
+
+### The regression now runs the real tools
+
+`tests/workbook-real-writer.test.ts` builds a production-shaped workbook with
+openpyxl (prompt at B, outputs at F-K), then drives `PythonToolRunner`,
+`WorkbookGateway` and `WorkbookRowGuardReader` — the real classes, the real
+`tools/workbook/*.py`, no substitute anywhere in the path under test — through
+`WorkbookStageExecutor.write` and `.verify` with the live row's shape: cited,
+scored, **no** target URLs, **no** competitors, no named position.
+
+It asserts the write succeeds, that the empty fields are planned as `null`, that
+read-back verifies with no mismatches, that the source is byte-identical
+afterwards, and that exactly one output copy is registered. A second test reads
+the produced copy back with openpyxl and states the fact the failure turned on: a
+blank cell is `null`, never `""`.
+
+Python and openpyxl are required, not optional — the application cannot inspect
+or write a workbook without them, so an environment that cannot start them is
+broken rather than a reason to skip.
+
+**Mutation-checked:** restoring the empty string fails both tests, and the write
+one reports `WRITE_VALIDATION_FAILED: The workbook write was refused; nothing was
+written` — the live code and the live message.
+
+### Checkpoint replay begins at WRITTEN — proven live
+
+The resume appended **one** checkpoint record, at WRITTEN. Records 1-10 were
+untouched:
+
+```
+records before the resume : 11
+records the resume added  :  1  -> WRITTEN BLOCKED
+stages re-executed other than WRITTEN : none
+```
+
+No browser opened, no prompt was submitted and no Screencast artifact was
+uploaded: no artifact was written during the resume window, no output workbook
+was produced, and the whole resume took two seconds. The source workbook still
+matches the approved fingerprint.
+
+`tests/post-capture-orchestration.test.ts` pins the same property automatically —
+a run refused at WRITTEN resumes at WRITTEN, reaches VERIFIED, re-enters no
+platform stage and uploads no second artifact.
+
+### Recovery: `job-bbc3f880` cannot be resumed as it stands
+
+`WRITE_VALIDATION_FAILED` carries disposition `REVIEW`, and it is **not** in
+`RESUMABLE_REVIEW_BLOCKERS` — that list holds `WRITE_PLAN_REJECTED` alone, whose
+contract proves nothing was written. `WRITE_VALIDATION_FAILED` does not carry
+that proof in general: it is also what a genuine read-back mismatch raises, where
+a copy may exist in an unknown state. Resuming past it automatically would be
+guessing.
+
+Here the facts are known and good — `errors: []`, `mismatches` naming only cells
+the run itself intended, `protected_columns_verified: true`, no output
+registered, source fingerprint unchanged — but they are known because a human
+read them, which is exactly what a REVIEW blocker asks for.
+
+The operator sequence, once this build is deployed:
+
+```
+npm.cmd run build
+npm.cmd run worker:once -- --config config/runtime.static-bearer.json
+```
+
+Then `resume_run` on the **original** job `job-32a12b42-...` with a new
+idempotency key — not on `job-bbc3f880`. The original's last blocker is
+`WRITE_PLAN_REJECTED`, which an explicit resume may re-attempt; both jobs share
+one run identity and one checkpoint history, so resuming the original replays the
+same checkpoints and continues at WRITTEN.
+
+`READY` through `SHARE_URL` replay from checkpoints. The prompt is not
+resubmitted and no second Screencast artifact is uploaded.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **652 / 652** (650 → 652) |
+| Real-writer regression | 2 / 2, mutation-checked to the exact live code and message |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | new file clean; changed files match Prettier apart from pre-existing CRLF |
+| Worker / browser / resume / batch run | **no** |
+| Source workbook | unchanged; still matches the approved fingerprint |
+| Artifacts or outputs created by the resume | **none** |
+| Plan `plan-afe8f985...` rev 1 | untouched |
+
+### What this pair of failures says about the test suite
+
+Two live refusals in a row were both invisible to a green suite, and both for the
+same structural reason: the workbook path was tested entirely through a double
+that reproduced the *shape* of the real tools and not their *behaviour*. The
+real-writer test is narrow on purpose — one row, one workbook — but it is the
+first test in this area that could have caught either failure, and any future
+change to what a cell may hold belongs in it.
+
+## 48. The recovery instructions in §46 and §47 were wrong — a stage-scoped resume gate, 2026-09-08
+
+### What the operator was told, and what it did
+
+§46 and §47 both ended with a recovery step of the form "call `resume_run` with a
+new idempotency key". Both were wrong, in different ways, and the operator
+carried out both.
+
+**§47's error is the substantive one.** It said to resume the *original* job
+`job-32a12b42` rather than `job-bbc3f880`, on the reasoning that the original's
+last blocker was `WRITE_PLAN_REJECTED`, which an explicit resume may re-attempt.
+That reasoning is wrong: the resume gate does not read the job record's blocker.
+It reads the state `deriveExecutionState` derives by **replaying the checkpoint
+file**, and both jobs share one run identity and one checkpoint history. That
+history's last blocking event was seq 12, `WRITE_VALIDATION_FAILED` — so resuming
+either job was refused identically.
+
+`job-274a4787` was queued on that instruction and did exactly that:
+
+```
+05:31:34  ->  QUEUED        by shared-operator
+05:33:26  ->  STARTING      claimed
+05:33:26  ->  RUNNING
+05:33:26  ->  REVIEW_REQUIRED   "The workbook write was refused; nothing was written"
+```
+
+Thirty-nine milliseconds, and **no checkpoint record added** — the file still
+ends at seq 12. It never reached the write. The gate finalized on the replayed
+state and echoed the stored message, which is why a refusal to even try looked
+identical to a fresh failure.
+
+**§46's error was smaller but the same shape:** it gave "mint a new idempotency
+key" as a bare step, with no instruction to check whether a recovery was already
+in flight. A fresh key is precisely what defeats deduplication. The operator
+caught this and held rather than queue a fourth.
+
+A related consequence, recorded because it will confuse the next reader:
+`worker:once` reporting `claimed 0 job(s)` was correct and meant nothing was
+wrong. `claimNext` only ever selects `state = 'QUEUED'`, and by then no job was
+queued — `274a4787` had already run and finished.
+
+### The fix: the allow-list is keyed on code *and* stage
+
+`RESUMABLE_REVIEW_BLOCKERS` was a list of codes. It is now a map from code to the
+one stage that code may be retried from:
+
+```ts
+WRITE_PLAN_REJECTED:     "WRITTEN"
+WRITE_VALIDATION_FAILED: "WRITTEN"
+```
+
+The stage is the whole point. `WRITE_VALIDATION_FAILED` raised at **WRITTEN**
+means the staged copy could not be confirmed: the staging file is deleted, the
+rename never happens, and no output is registered, so the destination and the
+source are both as they were. The same code raised at **VERIFIED** means a copy
+*was* produced and renamed into place and then failed its read-back — a copy in
+an unknown state, which is exactly what a human must look at. Keying on the code
+alone would have let that through.
+
+`ExecutionState` now carries `lastBlockedStage`, populated from the blocking
+checkpoint event, because a blocker code alone cannot answer whether retrying is
+safe.
+
+Three conditions gate the retry, and a fourth is deliberately not one:
+
+| Condition | Where it is enforced |
+|---|---|
+| Explicit authorization | `resumeHumanClearable`, set only for a RESUME job — an ordinary replay never takes this path |
+| Blocked stage is WRITTEN | `isResumableReviewBlocker(code, lastBlockedStage)` |
+| No output registered | `noOutputWasRegistered(state)` — VERIFIED not COMPLETED, and registration is what verification earns |
+| Source workbook unchanged | **Not** re-hashed at the gate. The retry itself binds to the approved fingerprint: the guard read and `writeCopy` both re-inspect and refuse `WORKBOOK_FINGERPRINT_CHANGED`. A gate check would be a check whose answer could change before the write used it. |
+
+The output condition is defence in depth rather than a reachable branch: a
+WRITTEN-blocked state cannot have a completed VERIFIED, because VERIFIED requires
+WRITTEN to have completed, which would have cleared the block. It is there so a
+future path that registers an output differently fails closed instead of
+silently.
+
+### Tests
+
+`tests/post-capture-orchestration.test.ts` gained three:
+
+- a validation failure at WRITTEN is resumable, and the recovery executes
+  **exactly** `WRITTEN` and `VERIFIED` — no platform stage runs, so no prompt is
+  resubmitted and nothing is re-extracted or re-captured; the Screencast upload
+  count is unchanged; and one verified output copy exists afterwards where none
+  did before;
+- the same code at VERIFIED is never resumable, and an explicit resume executes
+  no stage at all;
+- an ordinary replay, with the blocking condition removed, recovers nothing —
+  recovery requires `resume_run`, not merely running the job again.
+
+`tests/workbook-real-writer.test.ts` continues to prove the empty-value
+round-trip against the real Python writer.
+
+**Mutation-checked, three ways, each failing only its own test:**
+
+| Mutation | Fails |
+|---|---|
+| Remove `WRITE_VALIDATION_FAILED` from the allow-list | the WRITTEN-resumable test |
+| Ignore the stage, key on the code alone | the VERIFIED-blocked test |
+| Drop the `resumeHumanClearable` requirement | the implicit-replay test |
+
+One assertion was found to have been vacuous while writing these: the existing
+`outputs.listForJob("job-one")` checks named a job id this fixture never uses, so
+they passed against an empty result whatever happened. Corrected to
+`job-integration`, which is what the stage is configured with, and the new tests
+assert 0 before and 1 after.
+
+### Deployment and recovery
+
+Nothing here queues a resume, runs a worker, opens a browser or starts a batch.
+Every existing job, checkpoint, plan and artifact is preserved.
+
+```
+npm.cmd run build
+```
+
+Then, from the connector, one `resume_run` against **either** job of this run —
+they share a checkpoint history, so it makes no difference which — with a new
+idempotency key, and a worker to pick it up:
+
+```
+npm.cmd run worker:once -- --config config/runtime.static-bearer.json
+```
+
+Check `get_run_status` **before** queueing anything, and again after. A job in
+`QUEUED` is waiting for a worker and needs no second resume; a job in
+`REVIEW_REQUIRED` has already run and finished.
+
+What the recovery does: `READY` through `SHARE_URL` replay from checkpoints,
+`WRITTEN` is retried with the existing classification and share URL, and
+`VERIFIED` reads the new copy back cell by cell. The prompt is not resubmitted
+and no second Screencast artifact is uploaded.
+
+If the retry finds the source workbook edited since approval it stops with
+`WORKBOOK_FINGERPRINT_CHANGED` rather than writing — that is the fingerprint
+binding doing its job, and the answer then is a new plan, not another resume.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **655 / 655** (652 → 655) |
+| Resume-gate tests | 3 / 3, each mutation-checked |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | changed files match Prettier apart from pre-existing CRLF |
+| Worker / resume / browser / batch | **not run** |
+| Jobs, checkpoints, plans, artifacts | unchanged |
+
+### The pattern in these three sections
+
+§46 assumed one workbook's columns. §47 assumed an empty string survives a round
+trip. §48 assumed a job's blocker is what the resume gate reads. Each was
+plausible, each passed a green suite, and each was refuted by the live system in
+one attempt. The common thread is that the test double answered the question
+instead of the real component — and in §48's case, that the recovery instruction
+was written from the code's intent rather than from what the code reads.
+
+## 49. Gemini identity resolved from a collapsed sidebar — 2026-09-10
+
+### The measurement that settled it
+
+Operator DOM measurements on the live `gemini-user-profile`:
+
+```
+collapsed : document.querySelectorAll("a[href^='/app/']").length  -> 0
+expanded  : { links: 14, controls: ["Open sidebar",
+                                     "Open menu for conversation actions.",
+                                     "Close sidebar"] }
+```
+
+The batch execution `job-836b9a3f` (Gemini, row 3) submitted its prompt and then
+blocked at `ANSWER_STABLE` with `OPERATOR_REVIEW_REQUIRED`:
+*"Gemini conversation identity is DURABLE_IDENTITY_UNRESOLVED."*
+
+The adapter resolves identity two ways and both returned nothing: the address bar
+never became `/app/<id>` within 30 polls (~15s, confirmed by the 15.3s gap
+between `SUBMISSION_ARMED` and `SUBMITTED`), and the history diff found zero new
+conversations.
+
+**The history diff could not have found anything.** It reads
+`a[href^='/app/']`, and nothing in the adapter ever expanded the navigation rail
+— the `capture.navigation` selector and the collapse control exist, but are used
+for screenshots only. Gemini's rail is collapsed by default, so the pre-submission
+baseline was zero links and the post-submission read was zero links, on every run.
+
+Two earlier hypotheses were wrong and are recorded as such: Gemini Apps Activity
+being disabled (offered with no evidence, and the operator was right to reject
+it), and the manual login window being left open (the checkpoints show `READY`
+completing cleanly).
+
+### What the old artifact could not tell us
+
+`candidatesConsidered: 0` is produced identically by "the rail was collapsed so
+nothing was visible" and "links were visible but no conversation was created".
+The artifact recorded neither the baseline size nor the links seen, so the two
+were indistinguishable after the fact — on an execution that had already spent
+its one submission.
+
+### The fixes
+
+**1. Expand before reading history, idempotently.** New `history.expand`
+selector, `button[aria-label='Open sidebar' i]`, `EXACTLY_ONE`. The registry
+filters to *visible* candidates before checking cardinality, which is what makes
+this idempotent: "Open sidebar" and "Close sidebar" both exist in the DOM at
+once, and when the rail is already expanded the open control is hidden, resolves
+to nothing, and is never clicked. A blind toggle would have closed the very list
+it exists to read — the operator flagged this before any code was written.
+
+**2. Let the list settle before trusting it.** `#settledConversationLinks`
+expands, then reads until two consecutive reads agree. A baseline captured while
+the list is still filling records fewer conversations than exist, and every entry
+arriving afterwards then looks new. That is not a missed match but a **wrong**
+one: it would attribute this execution to someone else's conversation.
+
+**3. Poll the history diff.** Previously the address bar got 30 chances across
+15s and history got exactly one look, at the instant the budget expired. Gemini
+commonly writes the history entry as the answer streams. The same test is now
+applied repeatedly — never relaxed: exactly one new conversation, exactly one
+user turn, and that turn equal to the approved prompt are all still required.
+
+**4. An unresolved identity records what it observed** — links seen, baseline
+size, address bar — so this can never again be ambiguous after the fact.
+
+**5. The attribution guard applied only within one process.** `#durable` is an
+in-memory `Map` written solely by `SUBMITTED` and read at `ANSWER_STABLE`, and
+the guard read `durable !== undefined && (AMBIGUOUS || UNRESOLVED)`. On a resume
+in a fresh worker, `SUBMITTED` is replayed from its checkpoint rather than
+executed, so the map is empty, `durable` is `undefined`, and the guard **fell
+through** — reading whatever answer the page happened to show, with no
+attribution at all.
+
+Today the orchestrator masks it, because `OPERATOR_REVIEW_REQUIRED` is not in
+`RESUMABLE_REVIEW_BLOCKERS`. But it means the obvious recovery — adding that code
+to the allow-list — would not have re-established attribution, it would have
+**silently skipped** it. An absent check is not a passed one, so it now stops.
+
+### The test double was hiding a wrong answer
+
+While mutation-testing, `FakeGeminiPage.goto` was found to leave the previous
+user turns on screen when navigating to a conversation it did not know. So a
+recovery that landed on the **wrong** conversation still saw one user turn
+matching the approved prompt and verified cleanly. A double that cannot show a
+wrong answer cannot catch one being accepted. Navigation now replaces what is on
+screen, including with nothing.
+
+That change surfaced a test asserting staleness by mutating turns a real
+navigation would have replaced; it now models both failure modes — new-chat
+leaving a turn, and the fresh-chat address still showing one.
+
+This is the third time in this sequence that a fake answered the question instead
+of the real component (§46 selectors, §47 the empty-string round trip, §49 the
+navigation). The pattern is worth naming: **when a double is the only witness, it
+decides the verdict.**
+
+### Tests
+
+Four in `tests/gemini-adapter.test.ts`, each mutation-checked against the fix it
+pins:
+
+| Mutation | Fails |
+|---|---|
+| Never expand the rail | the baseline-expansion test |
+| Click without visibility filtering | expansion + already-expanded tests |
+| Trust the first history read | the settling test |
+| Absent identity falls through again | the fresh-process attribution test |
+
+Mutation C initially reported a false pass twice: once because the mutation did
+not apply (no assertion on the replacement) and once because the test asserted
+only *that* a conversation was recovered, not **which**. Both are fixed — the
+mutation now asserts its target, and the test asserts the recovered URL.
+
+### `job-1b7d8682` — the specific remaining blocker
+
+Recovery of the already-submitted Gemini conversation is **not available**, and
+the chain is:
+
+1. The orchestrator refuses the resume: `OPERATOR_REVIEW_REQUIRED` is not
+   resumable, so no stage runs. Making it resumable is exactly the bypass fix 5
+   closes.
+2. Even if reachable, identity is derived inside `SUBMITTED`, which is
+   checkpointed `COMPLETED` and never re-executes. The improved resolver cannot
+   run for this execution.
+3. Re-establishment at `ANSWER_STABLE` would be needed. The differential test
+   cannot be rebuilt — `historyBaseline` is not persisted; the artifact carries
+   `armedAtConversationUrl`, `baselineUserTurnCount`, `userTurnCountAfter`,
+   `promptSha256` and the control observation, and no link list. An **absolute**
+   test would work instead and is stronger: the conversation whose single user
+   turn equals the approved prompt exactly, requiring exactly one match.
+4. **Whether that conversation exists is still unconfirmed.** Building a recovery
+   for a conversation that may not exist is premature.
+
+Perplexity (row 4) has never started: `failurePolicy` is `STOP` and
+`execution-runtime.ts:112` breaks the loop on any non-completed execution, so it
+is unreachable until Gemini's execution completes.
+
+The outstanding measurement is whether a conversation containing the approved
+row-3 prompt exists in the expanded sidebar, with exactly one user turn and a
+generated answer.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **661 / 661** (657 → 661) |
+| Gemini adapter suite | 33 / 33, four mutations each failing only their own test |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | clean on changed files |
+| Worker / resume / browser / batch | **not run** |
+| ChatGPT row 2 | VERIFIED, untouched |
+| Jobs, checkpoints, plans | unchanged |
+
+## 50. Gemini row 3 re-planned under recorded uncertainty — 2026-09-10
+
+### The uncertainty, recorded deliberately
+
+`job-836b9a3f` (batch) and its resume `job-1b7d8682` submitted the approved row-3
+prompt to Gemini at **2026-09-10T10:54:11.858Z**. The submission observation
+records `strategy: JAVASCRIPT_CLICK` and `baselineUserTurnCount: 0 →
+userTurnCountAfter: 1`.
+
+No conversation was ever created for it. Confirmed three ways:
+
+- the address bar never became `/app/<id>` across 30 polls (~15s);
+- the profile's Chrome history holds **23** Gemini conversations, all about
+  Toronto fine-art printing from 26 and 31 August, plus the operator's manual
+  visit to a non-existent URL — **none** visited between 10:50 and 11:05 UTC;
+- the operator inspected the expanded sidebar directly: no entry relating to
+  freight, logistics, rail or road.
+
+**It is not known whether that prompt reached Gemini's servers.** The adapter's
+evidence of submission is a local DOM observation — a rendered user turn after a
+synthetic click. `FAILED_SUBMISSION_ZERO_TURNS` catches "no turn appeared"; there
+is no check for "a turn rendered locally and was never committed". So the two
+possibilities remain open:
+
+1. the click painted a turn and the SPA never submitted — nothing reached Google;
+2. the request was delivered and only the conversation record failed.
+
+The operator authorised **one** fresh Gemini execution accepting possibility 2,
+i.e. accepting that this row may carry two submissions of the same prompt. That
+acceptance is recorded here because it bears on the benchmark's integrity and
+cannot be inferred from the run records alone.
+
+**The original attempt's evidence is preserved and must not be deleted**:
+`runs/user/main/run-job-836b9a3f-…-09c181296ae812d5/` (checkpoints + submission
+observations) and the queue rows for `job-836b9a3f` and `job-1b7d8682`. A
+replacement plan mints new run identities and does not touch them.
+
+### What the replacement plan covers
+
+A new plan over the same workbook (`68bb6e05-…`), same scope `FULL`, same target
+`mcpint3-20260907t172941.invalid`, restricted to `["gemini", "perplexity"]` —
+rows 3 and 4. ChatGPT row 2 is excluded by that platform filter, so its VERIFIED
+result under `plan-afe8f985` revision 1 is untouched and is not re-run.
+
+The new plan carries its own two gates. Gate 2 cannot be given in advance: the
+application refuses `approve_pilot` unless the named pilot job has reached
+`COMPLETED`, and its purpose is a human looking at evidence that does not exist
+until the pilot runs. The operator's blanket authorisation covers *initiating*
+the rerun; the pilot approval still has to follow the Gemini result.
+
+### Fixes this run depends on (§49)
+
+- the navigation rail is expanded before the history baseline and before every
+  post-submission read;
+- the conversation list must agree with itself twice before it is trusted;
+- the history diff is polled rather than sampled once;
+- an unresolved identity records links seen, baseline size and address bar;
+- an **absent** in-memory identity now blocks `ANSWER_STABLE` instead of falling
+  through, so a resume in a fresh worker can never read an unattributed answer.
+
+`worker:once` loads `.build` afresh on each invocation, so a rebuild before the
+run is sufficient; no worker restart is required.
+
+### The standing gap, not fixed
+
+Submission is still evidenced by DOM state alone. If the fresh attempt fails the
+same way, the fix is to require a server-side signal — a durable conversation id
+or an observed response — before `SUBMITTED` is checkpointed, rather than a
+rendered turn. That is a change to the submission protocol and was not made
+speculatively.
+
+If the fresh Gemini attempt becomes `AMBIGUOUS` or `UNRESOLVED`, it stops for
+review and **must not be resubmitted automatically**. It has already been
+submitted at least once, and possibly twice.
+
+## 51. Perplexity classified nothing because two adapters disagreed on the artifact — 2026-09-10
+
+### The live failure
+
+Gemini row 3 reached **VERIFIED** on the replacement plan
+`plan-365c5b48` — the §49 sidebar fixes worked. The batch then stopped:
+
+```
+job-6ca7dcd9  BATCH  REVIEW_REQUIRED
+  row 4 perplexity: READY..EXTRACTED all COMPLETED
+                    CLASSIFIED BLOCKED  EXTRACTION_REVIEW
+                    "The deterministic citation classifier did not return a usable result"
+```
+
+The message reads as a judgement about the content. It was not. **The classifier
+never ran.**
+
+The extraction was complete and correct: 19 deduplicated links, every one
+`answerAssociated`, across 12 research hosts (`pmc.ncbi.nlm.nih.gov`,
+`essd.copernicus.org`, `ntrs.nasa.gov`, `drought.gov`, `nature.com`,
+`sciencedirect.com`…), with 2,534 characters of answer text. Exactly what row
+4's soil-moisture-sensor prompt should produce.
+
+### Root cause: producer and consumer disagreed, and nothing checked
+
+`ClassificationStageExecutor` reads three fields from every adapter alike:
+
+```ts
+interface ExtractionArtifact {
+  readonly citationState: "PRESENT" | "ABSENT" | "UNKNOWN";
+  readonly links: readonly string[];
+  readonly answerText: string;
+}
+```
+
+| Adapter | Artifact keys |
+|---|---|
+| ChatGPT (VERIFIED) | `schemaVersion, adapterVersion, answerText, answerLength, citationState, links` |
+| Gemini (VERIFIED) | same |
+| **Perplexity** | `answerText, answerLength, state, raw, deduplicated` |
+
+Perplexity persisted its own internal observation verbatim. So
+`extraction.links` was `undefined`, `JSON.stringify(undefined)` returned
+`undefined`, `writeFileSync` threw a TypeError, and the method's bare
+`catch { return undefined }` swallowed it. `citationState` was `undefined` too,
+so even a successful write would have passed `--citations-rendered unknown` --
+an automatic review.
+
+TypeScript could not catch it: the artifact is read through
+`readJsonArtifact<ExtractionArtifact>`, a **cast over parsed JSON**. The
+interface is a claim about the file, not a check of it.
+
+This is the fourth failure in this sequence with the same shape -- something
+asserted rather than verified (§46 hard-coded columns, §47 an empty string that
+does not round-trip, §49 a test double that could not show a wrong answer, and
+now an interface that describes a file nobody validated).
+
+### The three fixes
+
+**1. Perplexity emits the shared contract.** `toExtractionArtifact()` projects
+the observation into `schemaVersion`, `adapterVersion`, `citationState`, `links`
+(the `href`s of answer-associated entries), `answerText` and `answerLength`. The
+richer `raw` and `deduplicated` are carried alongside: they record each link's
+control type and answer association, which a flat list cannot express. Extracted
+as a named exported function so a test can hold it against the consumer's own
+check rather than against a restatement of it.
+
+**2. The consumer validates instead of casting.** `describeExtractionGaps()`
+names every field that fails the contract, and the blocker now says *which*:
+"the extraction artifact does not satisfy the classification contract:
+citationState is absent…, links is absent…". The bare `catch` also records the
+tool's own failure message rather than discarding it. Naming the field is the
+difference between a five-minute diagnosis and a long one.
+
+**3. `EXTRACTION_REVIEW` is resumable at `CLASSIFIED`, and only there.**
+Classification is a pure function of an artifact already on disk: at
+`CLASSIFIED` the prompt is checkpointed `SUBMITTED` and never sent again,
+nothing is written to a workbook and no evidence is uploaded, so re-running it
+re-reads stored content and computes again. Stage-scoped like the other two
+entries -- the same code raised by an adapter at `SOURCES_SETTLED`, where what
+the page showed is genuinely uncertain, still stops for a human.
+
+The allow-list now reads:
+
+```ts
+WRITE_PLAN_REJECTED:     "WRITTEN"
+WRITE_VALIDATION_FAILED: "WRITTEN"
+EXTRACTION_REVIEW:       "CLASSIFIED"
+```
+
+### Tests
+
+Five, each mutation-checked against the fix it pins:
+
+| Mutation | Fails |
+|---|---|
+| The projection drops `citationState` | both adapter-contract tests |
+| The consumer casts instead of validating | the missing-field test |
+| `EXTRACTION_REVIEW` resumable at another stage | the stage-scoping test |
+
+The stage-scoping test also asserts the codes that must never become resumable
+anywhere: `CONTAMINATED_DUPLICATE_SUBMISSION`, `SUBMISSION_REVIEW` and
+`OPERATOR_REVIEW_REQUIRED`.
+
+`writeExtraction` in the fixture gained a `body` option so a test can write a
+non-conforming artifact. A fixture that can only produce valid artifacts cannot
+reproduce a producer/consumer divergence.
+
+### Recovery
+
+No resubmission and no human citation call are needed. The extraction is durable
+and complete; only classification failed, and it is a pure recomputation. With
+the fixes deployed, an explicit `resume_run` on `job-6ca7dcd9` re-runs
+`CLASSIFIED` from the stored artifact and continues through `CAPTURED`,
+`UPLOADED`, `SHARE_URL`, `WRITTEN` and `VERIFIED`.
+
+The classifier will run on this content for the first time. Against a target of
+`mcpint3-20260907t172941.invalid`, with none of the 19 links on that host, `N` is
+the expected verdict -- but that is the classifier's call, and a genuine review
+verdict on its own merits would be a real one worth reading.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **666 / 666** (661 → 666) |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | clean on changed files |
+| Worker / resume / browser | **not run** |
+| ChatGPT row 2, Gemini row 3 | VERIFIED, untouched |
+| Perplexity extraction artifact | preserved, 19 links intact |
+
+### Correction: fixing the producer did not recover the stored row
+
+The first attempt at this recovery failed, and the reason is worth recording.
+
+Correcting the Perplexity adapter makes *future* extractions conform. It does
+nothing for work already captured: a run blocked at `CLASSIFIED` replays
+`EXTRACTED` from its checkpoint rather than re-executing it, so the stored bytes
+are never rewritten. The resume (`job-94e1f800`) duly re-ran classification,
+read the same pre-contract artifact, and refused it again — this time with the
+precise message the new validation produces:
+
+```
+The extraction artifact does not satisfy the classification contract:
+citationState is absent or not one of PRESENT/ABSENT/UNKNOWN, links is absent or not an array
+```
+
+Better diagnosis, same outcome. The recovery claim made before that run was
+wrong.
+
+**`migrateLegacyExtraction()`** closes it at the read boundary. Extraction
+artifacts are durable and outlive the adapter version that wrote them, so the
+reader has to understand the shapes it may meet. An artifact carrying no
+`schemaVersion` predates the shared contract, and the same facts are recoverable
+from it under different names: `state` is the citation state, and the
+answer-associated entries of `deduplicated` are the links. Nothing is inferred
+or defaulted — an unrecognised state is not laundered into the contract field,
+and an artifact carrying neither shape still fails the check that follows.
+
+Two further tests, both mutation-checked: a pre-contract artifact is classified
+rather than refused, and migration recovers exactly the answer-associated links
+while inventing nothing. The earlier "names the missing field" test was
+retargeted at an artifact carrying neither shape, since the shape it used is now
+legitimately recoverable.
+
+Unit tests **668 / 668**.
+
+## 52. Capture returns to the conversation it recorded — 2026-09-10
+
+### The failure
+
+`job-7ece564f`, a resume of batch `job-6ca7dcd9`, cleared `CLASSIFIED` (the §51
+migration worked — `citation: N`, `score: 0`, no review reasons) and stopped five
+seconds later:
+
+```
+CAPTURED  BLOCKED  CAPTURE_LAYOUT_NOT_READY:
+          confirmed Perplexity conversation, Sources, or sticky-composer container is unavailable
+```
+
+`captureEvidence` called `page.reload()` on whatever page was open. On a resume,
+`READY` through `EXTRACTED` are replayed from checkpoints rather than executed,
+so nothing had ever navigated to the conversation and the reload refreshed a page
+that was not it.
+
+This is the third instance of one pattern: **behaviour that only works when the
+earlier stages ran in the same process.** §49 was the in-memory Gemini identity;
+§51 was an artifact written by an older adapter; this is a browser left wherever
+a fresh session opens it.
+
+### The fix, in the layer that owns artifacts
+
+The conversation address was already durable — the `SUBMITTED` observation
+records `conversationUrl`. Nothing read it.
+
+`recoveredConversationUrlFrom()` in `execution-orchestrator.ts` reads it from the
+`SUBMITTED` checkpoint's own artifact and passes it on
+`StageExecutionContext.recoveredConversationUrl`. Artifact reading stays in the
+application layer; the browser layer holds no repository and receives the address
+already read.
+
+Selected by **stage**, not by position: the `SUBMISSION_ARMED` observation
+records where the prompt was typed -- the platform's home page -- and would be a
+silent downgrade. Validated only as far as this layer can honestly judge:
+present, a string, HTTPS. Whether it is a conversation of a given platform is the
+adapter's question.
+
+`planCaptureNavigation()` decides what capture does, extracted from the adapter so
+the whole recovery behaviour is testable without a browser:
+
+| Page is | Recorded address | Action |
+|---|---|---|
+| a conversation | anything | `RELOAD` — unchanged in-session behaviour |
+| not a conversation | present | `NAVIGATE` to it |
+| not a conversation | absent | `REFUSE` |
+
+After navigating, the adapter re-checks that it landed on a durable conversation
+URL. A removed conversation redirects to the home page, and capturing that would
+file an unrelated screenshot as this execution's evidence.
+
+The `CAPTURE_LAYOUT_NOT_READY` message now names which containers were missing
+and the address they were looked for at, instead of listing all three whatever
+the cause.
+
+### Tests
+
+Nine, each mutation-checked:
+
+| Mutation | Fails |
+|---|---|
+| Capture always reloads, never navigates | the navigate and refuse tests |
+| Recovery accepts the armed observation too | the stage-selection test |
+| The blocker reverts to the undifferentiated message | both diagnostic tests |
+
+The stage-selection test initially passed under its own mutation, because array
+order happened to favour `SUBMITTED`. It now asserts an arming recorded *after*
+the submission -- a re-arm on retry -- does not displace it, which pins the stage
+filter rather than the ordering.
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| Build / typecheck | **PASS** |
+| Unit tests | **676 / 676** (670 → 676) |
+| Lint `src/` `tests/` `extension/` | **0 errors** |
+| Prettier | clean on changed files |
+| Worker / resume / browser | **not run** |
+| ChatGPT row 2, Gemini row 3 | VERIFIED, untouched |
+| Perplexity stages through CLASSIFIED | preserved, 10 checkpoints |

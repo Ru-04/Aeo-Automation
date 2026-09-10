@@ -24,7 +24,39 @@ export interface FakeWorkbookOptions {
   readonly readBackOverrides?: Readonly<Record<string, CellValue>>;
   /** Protected values the OUTPUT reads back as, to simulate a disturbed column. */
   readonly outputProtectedOverrides?: Readonly<Record<string, CellValue>>;
+  /**
+   * The header mapping the inspector reports, logical field -> column.
+   *
+   * Defaults to the standard workbook. Override it to model a sheet that keeps
+   * its prompt or its outputs somewhere else -- which is what the write path
+   * used to assume could never happen.
+   */
+  readonly mapping?: Readonly<Record<string, string>>;
+  /**
+   * What the prompt cell holds in the modelled sheet.
+   *
+   * The writer compares a digest of it against the approved prompt, so a
+   * fixture whose execution submits some other text must say so here. Left
+   * unset, the prompt column is read from `protectedValues` like any other.
+   */
+  readonly promptCellValue?: string;
 }
+
+/** The standard workbook, as `inspect_workbook.py` maps it. */
+export const STANDARD_MAPPING: Readonly<Record<string, string>> = Object.freeze({
+  timestamp: "B",
+  platform: "C",
+  model: "D",
+  row_id: "E",
+  prompt: "G",
+  score: "H",
+  named_position: "I",
+  citation: "J",
+  target_url: "K",
+  other_providers: "L",
+  notes: "M",
+  screenshot: "N",
+});
 
 const DEFAULT_PROTECTED: Readonly<Record<string, CellValue>> = Object.freeze({
   A: "2026-08",
@@ -71,7 +103,32 @@ export class FakeWorkbookTools implements PythonToolExecutor {
     return { ...this.written };
   }
 
+  /** Every invocation, so a test can assert what the tools were actually asked. */
+  public readonly calls: { readonly script: string; readonly args: readonly string[] }[] = [];
+
+  /** The plan the writer was last handed, as it was projected. */
+  public lastPlan?: {
+    guards: { expected_cells: Record<string, unknown>; allowed_columns?: string[] };
+    updates: { cell: string; value: CellValue }[];
+  };
+
+  /**
+   * Refuses the plan until cleared, whatever the options said.
+   *
+   * Models an operator fixing whatever the writer objected to: the run stopped
+   * at WRITTEN, nothing downstream of it happened, and a resume must pick up
+   * from there rather than from the beginning.
+   */
+  public refuseWrites = false;
+
+  /**
+   * Fails the write the way a staged copy that cannot be confirmed does:
+   * exit 4, `WRITE_VALIDATION_FAILED`, nothing renamed into place.
+   */
+  public failWriteValidation = false;
+
   public run<T>(script: string, args: readonly string[]): Promise<PythonToolResult<T>> {
+    this.calls.push({ script, args: [...args] });
     if (script.includes("inspect")) return this.inspect<T>();
     if (script.includes("read_row_guards")) return this.readGuards<T>(args);
     if (script.includes("update")) return this.update<T>(args);
@@ -80,9 +137,20 @@ export class FakeWorkbookTools implements PythonToolExecutor {
 
   private inspect<T>(): Promise<PythonToolResult<T>> {
     const sha256 = this.currentFingerprint();
+    const mapping = this.options.mapping ?? STANDARD_MAPPING;
     return Promise.resolve({
       exitCode: 0,
-      stdout: { schema_version: "1.2.0", sha256 } as T,
+      stdout: {
+        schema_version: "1.2.0",
+        sha256,
+        proposed: {
+          sheet: "Sheet1",
+          row: 1,
+          mapping: Object.fromEntries(
+            Object.entries(mapping).map(([logical, column]) => [logical, { column }]),
+          ),
+        },
+      } as T,
       stderr: "",
     });
   }
@@ -129,19 +197,27 @@ export class FakeWorkbookTools implements PythonToolExecutor {
 
   private update<T>(args: readonly string[]): Promise<PythonToolResult<T>> {
     this.updateCalls += 1;
-    if (this.options.rejectPlan === true) {
+    if (this.options.rejectPlan === true || this.refuseWrites) {
       return Promise.resolve({
         exitCode: 3,
         stdout: { schema_version: "1.0.0", status: "PLAN_REJECTED" } as T,
         stderr: "",
       });
     }
+    if (this.failWriteValidation) {
+      return Promise.resolve({
+        exitCode: 4,
+        stdout: { schema_version: "1.0.0", status: "WRITE_VALIDATION_FAILED" } as T,
+        stderr: "",
+      });
+    }
     const output = args[args.indexOf("--output") + 1] ?? "";
     const planPath = args[args.indexOf("--plan") + 1] ?? "";
     const plan = JSON.parse(readFileSync(planPath, "utf8")) as {
-      guards: { expected_cells: Record<string, unknown> };
+      guards: { expected_cells: Record<string, unknown>; allowed_columns?: string[] };
       updates: { cell: string; value: CellValue }[];
     };
+    this.lastPlan = plan;
 
     // The real writer refuses a plan whose expected_cells no longer match the
     // live row. Reproduced here because it is the guarantee the WRITTEN stage
@@ -149,10 +225,21 @@ export class FakeWorkbookTools implements PythonToolExecutor {
     const live = { ...(this.options.protectedValues ?? DEFAULT_PROTECTED), ...this.liveOverrides };
     for (const [qualified, expected] of Object.entries(plan.guards.expected_cells)) {
       const column = /!([A-Z]{1,3})[0-9]+$/u.exec(qualified)?.[1];
-      // Column G arrives as a digest of the approved prompt and is not compared
-      // against a live value here; the real tool hashes the cell to compare it.
-      if (column === undefined || column === "G") continue;
-      if ((live[column] ?? null) !== (expected as CellValue)) {
+      if (column === undefined) continue;
+      const isDigest = typeof expected === "object" && expected !== null && "sha256" in expected;
+      const observed =
+        isDigest && this.options.promptCellValue !== undefined
+          ? this.options.promptCellValue
+          : (live[column] ?? null);
+      // The prompt column arrives as a digest. The real tool hashes the live
+      // cell and compares, and so does this: skipping it was why a plan that
+      // guarded the wrong column passed here and was refused in production.
+      const matched = isDigest
+        ? createHash("sha256")
+            .update(String(observed ?? ""))
+            .digest("hex") === (expected as { sha256: string }).sha256
+        : observed === (expected as CellValue);
+      if (!matched) {
         return Promise.resolve({
           exitCode: 3,
           stdout: { schema_version: "1.0.0", status: "PLAN_REJECTED" } as T,

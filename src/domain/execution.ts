@@ -20,6 +20,14 @@ export interface ExecutionState {
   readonly stages: readonly StageState[];
   readonly nextStage?: ExecutionStage;
   readonly lastBlocker?: Blocker;
+  /**
+   * The stage `lastBlocker` was raised at.
+   *
+   * Carried because a blocker code alone does not say whether retrying is safe:
+   * the same code means "nothing was written" from one stage and "a copy exists
+   * in an unknown state" from another.
+   */
+  readonly lastBlockedStage?: ExecutionStage;
   readonly submissionState: SubmissionSafetyState;
 }
 
@@ -73,6 +81,18 @@ export interface StageExecutionContext {
    * as missing evidence and stops for review rather than proceeding without it.
    */
   readonly priorArtifacts?: readonly ArtifactReference[];
+  /**
+   * The conversation this execution is known to have created, recovered from
+   * its own durable submission record.
+   *
+   * A resume replays the stages that navigated to the conversation instead of
+   * executing them, so a fresh browser session is not on it -- and a capture
+   * that reloads whatever page is open captures the wrong thing, or nothing.
+   * The URL is read by the application layer, which owns artifacts; adapters
+   * receive it already read and validated as an HTTPS address, and remain
+   * responsible for deciding whether it is a conversation of *their* platform.
+   */
+  readonly recoveredConversationUrl?: string;
 }
 
 export interface StageExecutor {

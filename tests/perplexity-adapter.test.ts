@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PerplexityCaptureLayoutCapability } from "../src/browser/adapters/perplexity/capture-layout.js";
-import { PerplexityCitationExtractionCapability } from "../src/browser/adapters/perplexity/citations.js";
+import {
+  PerplexityCitationExtractionCapability,
+  toExtractionArtifact,
+} from "../src/browser/adapters/perplexity/citations.js";
+import { describeExtractionGaps } from "../src/application/stages/classification-stage.js";
 import { PerplexityPromptComposerCapability } from "../src/browser/adapters/perplexity/composer.js";
 import { PerplexityReadinessCapability } from "../src/browser/adapters/perplexity/readiness.js";
 import {
   createPerplexitySelectorRegistry,
   PERPLEXITY_ADAPTER_VERSION,
 } from "../src/browser/adapters/perplexity/selectors.js";
-import { isDurablePerplexityConversationUrl } from "../src/browser/adapters/perplexity/helpers.js";
+import {
+  isDurablePerplexityConversationUrl,
+  planCaptureNavigation,
+} from "../src/browser/adapters/perplexity/helpers.js";
 import { FakePerplexityElement, FakePerplexityPage } from "./perplexity-fake-dom.js";
 
 const selectors = createPerplexitySelectorRegistry();
@@ -122,6 +129,50 @@ test("citation extraction preserves raw order and derives a deduplicated view", 
     assert.equal(result.deduplicated.length, 1);
   }
 });
+test("the extraction artifact satisfies the classification contract", async () => {
+  // The live failure: this adapter persisted its own observation -- `state`,
+  // `raw`, `deduplicated` -- while ClassificationStageExecutor reads
+  // `citationState`, `links` and `answerText`. All three were undefined, the
+  // classifier was never invoked, and a complete 19-link extraction was
+  // reported as unclassifiable. Held here against the consumer's own check.
+  const page = readyPage();
+  const answer = new FakePerplexityElement();
+  const inAnswer = new FakePerplexityElement();
+  inAnswer.textValue = "W3C";
+  inAnswer.attributes.set("href", "https://www.w3.org/WAI/");
+  page.set("[data-perplexity-answer='true']", [answer]);
+  page.set("[data-perplexity-inline-citation='true']", [inAnswer]);
+  page.set("main [data-testid='trusted-citation-check']", []);
+  page.set("[data-perplexity-sources-pane='true'] a[href^='http']", []);
+  page.set("[data-perplexity-sources-pane='true'] [data-perplexity-source-card='true']", []);
+
+  const observation = await new PerplexityCitationExtractionCapability(selectors, 0).extract(
+    page,
+    true,
+  );
+  const persisted = toExtractionArtifact(observation, "perplexity-test");
+
+  assert.deepEqual([...describeExtractionGaps(persisted as never)], []);
+  assert.equal(persisted.citationState, "PRESENT");
+  assert.deepEqual(persisted.links, ["https://www.w3.org/WAI/"]);
+  // The richer observation is kept: control type and answer association are
+  // evidence a flat list cannot carry.
+  assert.ok(Array.isArray(persisted.raw));
+  assert.ok(Array.isArray(persisted.deduplicated));
+});
+
+test("an absent citation surface still satisfies the contract", () => {
+  // ABSENT is a positive finding -- it is what lets a genuine N be written
+  // rather than a review -- so it must survive the projection intact.
+  const persisted = toExtractionArtifact(
+    { state: "ABSENT", raw: [], deduplicated: [], answerText: "an answer with no sources" },
+    "perplexity-test",
+  );
+  assert.deepEqual([...describeExtractionGaps(persisted as never)], []);
+  assert.equal(persisted.citationState, "ABSENT");
+  assert.deepEqual(persisted.links, []);
+});
+
 test("citation extraction returns UNKNOWN when source contracts are missing", async () => {
   const page = readyPage();
   page.set("[data-perplexity-answer='true']", [new FakePerplexityElement()]);
@@ -151,6 +202,157 @@ test("capture layout mutates only confirmed containers and restores styles", asy
   const restored = await handle.restore();
   assert.equal(restored.restored, true);
   assert.equal(await scroller.attribute("style"), "color:red");
+});
+
+test("capture returns to the recorded conversation when the session is not on it", () => {
+  // The live shape: a resume replayed READY..EXTRACTED from checkpoints, so the
+  // fresh session never navigated to the conversation and capture would have
+  // reloaded whatever page was open.
+  const conversation = "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809";
+  assert.deepEqual(planCaptureNavigation("https://www.perplexity.ai/", conversation), {
+    action: "NAVIGATE",
+    url: conversation,
+  });
+});
+
+test("capture reloads rather than navigating when already on the conversation", () => {
+  // The in-session path, unchanged: Perplexity streams the answer in and keeps
+  // the sources pane transient, so the page is reloaded before it is measured.
+  const conversation = "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809";
+  assert.deepEqual(planCaptureNavigation(conversation, conversation), { action: "RELOAD" });
+  // And it does not depend on a recorded address being available.
+  assert.deepEqual(planCaptureNavigation(conversation, undefined), { action: "RELOAD" });
+});
+
+test("capture refuses when no conversation address was ever recorded", () => {
+  const plan = planCaptureNavigation("https://www.perplexity.ai/", undefined);
+  assert.equal(plan.action, "REFUSE");
+  assert.match(
+    plan.action === "REFUSE" ? plan.reason : "",
+    /recorded no conversation address to return to/u,
+  );
+});
+
+test("a home-page address is never mistaken for a conversation", () => {
+  // The guard that makes the landing check meaningful: a removed conversation
+  // redirects here, and capturing it would file an unrelated screenshot as this
+  // execution's evidence.
+  assert.equal(isDurablePerplexityConversationUrl("https://www.perplexity.ai/"), false);
+  assert.equal(
+    isDurablePerplexityConversationUrl(
+      "https://www.perplexity.ai/search/1ca10eeb-bfbe-4b86-81a2-17c128df7809",
+    ),
+    true,
+  );
+});
+
+test("a capture that finds no conversation names what was missing and where", async () => {
+  // The live failure: a resume replays READY..EXTRACTED from checkpoints, so
+  // nothing ever navigated to the conversation, and capture reloaded whatever
+  // page the fresh session had open. The old message listed all three
+  // containers whatever the cause, on an execution whose prompt had already
+  // been submitted and could not be sent again to look.
+  const page = readyPage();
+  // Nothing of the conversation is present, fallbacks included: `main` is one
+  // of the scroller's fallbacks, and a page that never navigated has no `main`.
+  for (const selector of [
+    "main [data-perplexity-conversation-scroller='true']",
+    "main .scrollable-container",
+    "main",
+    "[data-perplexity-sources-pane='true']",
+    "main [data-perplexity-sticky-composer='true']",
+  ]) {
+    page.set(selector, []);
+  }
+
+  await assert.rejects(
+    () => new PerplexityCaptureLayoutCapability(selectors).prepareForCapture(page),
+    (error: Error) => {
+      assert.match(error.message, /^CAPTURE_LAYOUT_NOT_READY: /u);
+      assert.match(error.message, /conversation scroller/u);
+      assert.match(error.message, /sticky composer/u);
+      // The Sources pane is absent here too, and is deliberately not named: it
+      // is registered VALID_ABSENCE and no longer refuses a capture on its own.
+      assert.doesNotMatch(error.message, /Sources pane/u);
+      // The address is what distinguishes "wrong page" from "right page,
+      // missing container".
+      assert.match(error.message, / at https?:\/\//u);
+      return true;
+    },
+  );
+});
+
+test("a capture missing only the Sources pane proceeds and records a finding", async () => {
+  // `sources.pane` is registered VALID_ABSENCE -- an answer is allowed to carry
+  // no sources -- so refusing here contradicted the registry and discarded a
+  // conversation screenshot that was otherwise complete.
+  const page = readyPage();
+  page.set("main [data-perplexity-conversation-scroller='true']", [new FakePerplexityElement()]);
+  page.set("[data-perplexity-sources-pane='true']", []);
+  page.set("main [data-perplexity-sticky-composer='true']", [new FakePerplexityElement()]);
+
+  const handle = await new PerplexityCaptureLayoutCapability(selectors).prepareForCapture(page);
+
+  assert.ok(handle.preparationFindings.some((finding) => /sources\.pane/u.test(finding)));
+  // Recorded, not mutated: there is no pane to release.
+  assert.ok(!handle.mutations.some((mutation) => mutation.semantic === "sources.pane"));
+  // The containers that do carry the capture are still released.
+  assert.ok(handle.mutations.some((mutation) => mutation.semantic === "conversation.scroller"));
+  assert.ok(handle.mutations.some((mutation) => mutation.semantic === "capture.stickyComposer"));
+});
+
+test("a capture whose scroller is missing still refuses, naming only that", async () => {
+  // The scroller and the sticky composer stay fatal: without them `fullPage`
+  // captures a single screenful with the composer stamped across it.
+  const page = readyPage();
+  for (const selector of [
+    "main [data-perplexity-conversation-scroller='true']",
+    "main .scrollable-container",
+    "main",
+  ]) {
+    page.set(selector, []);
+  }
+  page.set("[data-perplexity-sources-pane='true']", [new FakePerplexityElement()]);
+  page.set("main [data-perplexity-sticky-composer='true']", [new FakePerplexityElement()]);
+
+  await assert.rejects(
+    () => new PerplexityCaptureLayoutCapability(selectors).prepareForCapture(page),
+    (error: Error) => {
+      assert.match(error.message, /conversation scroller/u);
+      assert.doesNotMatch(error.message, /Sources pane/u);
+      assert.doesNotMatch(error.message, /sticky composer/u);
+      return true;
+    },
+  );
+});
+
+test("Sources is expanded before the annotation freeze, not after", async () => {
+  // The live failure. `annotate()` returns early once <html> carries
+  // `data-perplexity-capture-active`, so the markers are whatever the last pass
+  // stamped. Freezing before the expansion click stamped the conversation as it
+  // stood with Sources collapsed -- which every capture sees, because it
+  // reloads first -- so `sources.pane` was never addressable and the gate
+  // refused a page that had the pane open in front of it.
+  const page = readyPage();
+  const root = new FakePerplexityElement();
+  let frozenWhenClicked: string | undefined = "unset";
+  const expand = new FakePerplexityElement(() => {
+    frozenWhenClicked = root.attributes.get("data-perplexity-capture-active");
+  });
+  expand.roleValue = "button";
+  page.set("html", [root]);
+  page.set("main button:text-matches('^\\d+\\s+sources$', 'i')", [expand]);
+  page.set("main [data-perplexity-conversation-scroller='true']", [new FakePerplexityElement()]);
+  page.set("[data-perplexity-sources-pane='true']", [new FakePerplexityElement()]);
+  page.set("main [data-perplexity-sticky-composer='true']", [new FakePerplexityElement()]);
+
+  await new PerplexityCaptureLayoutCapability(selectors).prepareForCapture(page);
+
+  assert.deepEqual(expand.clicks, ["JAVASCRIPT"]);
+  assert.equal(frozenWhenClicked, undefined);
+  // Still frozen by the time the styles are mutated, which is what the marker
+  // is for: a re-derived stamp would name different elements than restore holds.
+  assert.equal(root.attributes.get("data-perplexity-capture-active"), "true");
 });
 
 test("links outside the answer subtree are not classified as citations", () => {

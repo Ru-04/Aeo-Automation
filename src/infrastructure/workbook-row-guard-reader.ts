@@ -3,7 +3,15 @@ import { resolve } from "node:path";
 import { PROTECTED_WORKBOOK_COLUMNS } from "../domain/workbook.js";
 import type { PythonToolExecutor } from "./python-tool-runner.js";
 
-/** Protected columns that can be read from the sheet. `G` holds the prompt and is excluded. */
+/**
+ * The standard workbook's readable protected columns, kept for callers that
+ * still describe that layout. `G` holds its prompt and is excluded.
+ *
+ * A read is no longer bound to it: `read` takes the columns and the prompt
+ * column of the workbook in hand, because assuming this one is what let a run
+ * guard the wrong cell -- and read prompt text out of a sheet that keeps its
+ * prompt somewhere else.
+ */
 export const READABLE_PROTECTED_COLUMNS: readonly string[] = Object.freeze(
   PROTECTED_WORKBOOK_COLUMNS.filter((column) => column !== "G"),
 );
@@ -60,9 +68,21 @@ export class WorkbookRowGuardReader {
     sheet: string,
     rows: readonly number[],
     expectedFingerprint: string,
+    /**
+     * The workbook's own layout. Omitted only by callers describing the
+     * standard workbook, which is the layout these defaults name.
+     */
+    layout?: { readonly promptColumn: string; readonly protectedColumns: readonly string[] },
   ): Promise<RowGuardReadResult> {
     if (rows.length === 0) throw new Error("ROW_GUARDS_REQUIRE_ROWS");
     if (new Set(rows).size !== rows.length) throw new Error("ROW_GUARDS_DUPLICATE_ROW");
+
+    const promptColumn = layout?.promptColumn ?? "G";
+    const readable =
+      layout === undefined
+        ? READABLE_PROTECTED_COLUMNS
+        : layout.protectedColumns.filter((column) => column !== promptColumn);
+    if (readable.length === 0) throw new Error("ROW_GUARDS_REQUIRE_COLUMNS");
 
     const result = await this.runner.run<RowGuardEnvelope>(this.script, [
       "--input",
@@ -72,7 +92,9 @@ export class WorkbookRowGuardReader {
       "--rows",
       rows.map((row) => String(row)).join(","),
       "--columns",
-      READABLE_PROTECTED_COLUMNS.join(","),
+      readable.join(","),
+      "--prompt-column",
+      promptColumn,
     ]);
 
     if (result.exitCode !== 0 || result.stdout.status !== "OK") {
@@ -91,7 +113,7 @@ export class WorkbookRowGuardReader {
       if (!rows.includes(guard.row))
         throw new Error(`ROW_GUARD_UNEXPECTED_ROW: ${String(guard.row)}`);
       const protectedValues: Record<string, string | number | null> = {};
-      for (const column of READABLE_PROTECTED_COLUMNS) {
+      for (const column of readable) {
         if (!(column in guard.values)) throw new Error(`ROW_GUARD_MISSING_COLUMN: ${column}`);
         protectedValues[column] = primitive(guard.values[column]);
       }
@@ -105,20 +127,26 @@ export class WorkbookRowGuardReader {
    * Reads arbitrary columns from a workbook without binding to a fingerprint.
    *
    * Used to read an OUTPUT copy back after a write, where the fingerprint is by
-   * definition different from the source's. Column `G` remains unreadable: the
-   * prompt column is never copied out of a workbook (DECISIONS.md decision 2),
-   * and the Python tool refuses it independently.
+   * definition different from the source's. The prompt column stays unreadable:
+   * prompt text is never copied out of a workbook (DECISIONS.md decision 2), and
+   * the Python tool refuses it independently.
+   *
+   * Which column that is must be told, not assumed. Refusing `G` outright made
+   * an output column unreadable in every workbook that keeps something else
+   * there -- so a verified write could not be read back at all.
    */
   public async readColumns(
     input: string,
     sheet: string,
     rows: readonly number[],
     columns: readonly string[],
+    promptColumn = "G",
   ): Promise<RowGuardReadResult> {
     if (rows.length === 0) throw new Error("ROW_GUARDS_REQUIRE_ROWS");
     if (columns.length === 0) throw new Error("ROW_GUARDS_REQUIRE_COLUMNS");
-    if (columns.some((column) => column.toUpperCase() === "G")) {
-      throw new Error("ROW_GUARD_FORBIDDEN_COLUMN: G");
+    const forbidden = promptColumn.toUpperCase();
+    if (columns.some((column) => column.toUpperCase() === forbidden)) {
+      throw new Error(`ROW_GUARD_FORBIDDEN_COLUMN: ${forbidden}`);
     }
 
     const result = await this.runner.run<RowGuardEnvelope>(this.script, [
@@ -130,6 +158,8 @@ export class WorkbookRowGuardReader {
       rows.map((row) => String(row)).join(","),
       "--columns",
       columns.join(","),
+      "--prompt-column",
+      forbidden,
     ]);
     if (result.exitCode !== 0 || result.stdout.status !== "OK") {
       throw new Error(`ROW_GUARD_READ_FAILED: ${result.stdout.detail ?? "unknown"}`);

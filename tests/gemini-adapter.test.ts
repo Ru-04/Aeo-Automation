@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { PlatformDomElement } from "../src/browser/platform-dom.js";
+
 import {
   GeminiPlatformAdapter,
   type GeminiAdapterConfiguration,
@@ -141,11 +143,16 @@ test("an unpinned Gemini run skips mode verification entirely", async () => {
 
 test("a conversation that is not fresh blocks before the prompt is entered", async () => {
   const page = signedIn();
+  // New-chat leaves an earlier turn on screen, and the recovery navigation to
+  // the fresh-chat address still shows one. Both have to be modelled: the
+  // adapter only navigates when the first read is non-empty, and a real
+  // navigation replaces what is on screen rather than leaving it.
   page.newChat.clickHandler = (): void => {
     const stale = new FakeGeminiElement(undefined);
     stale.textValue = "an earlier question";
     page.userTurnElements.splice(0, page.userTurnElements.length, stale);
   };
+  page.conversations.set("/app", ["an earlier question"]);
   const result = await adapterFor(page).executeStage(context("READY"));
   assert.equal(result.outcome, "BLOCKED");
   assert.equal(result.outcome === "BLOCKED" ? result.blocker.code : "", "SUBMISSION_REVIEW");
@@ -284,6 +291,179 @@ test("a durable identity is recovered from exactly one new history entry", async
   const durable = adapter.durableIdentity("execution-gemini");
   assert.equal(durable?.state, "DURABLE_IDENTITY_RECOVERED");
   assert.equal(durable?.conversationUrl, DURABLE);
+});
+
+/**
+ * Models the measured live page: collapsed renders zero conversation links,
+ * expanded renders them, and both "Open sidebar" and "Close sidebar" exist in
+ * the DOM at once with only one of them visible.
+ */
+function collapsedSidebar(
+  page: FakeGeminiPage,
+  paths: readonly string[],
+): { expandClicks: () => number } {
+  const open = new FakeGeminiElement("button", () => {
+    page.setHistory(paths);
+    open.visible = false;
+    close.visible = true;
+  });
+  open.attributes.set("aria-label", "Open sidebar");
+  const close = new FakeGeminiElement("button");
+  close.attributes.set("aria-label", "Close sidebar");
+  close.visible = false;
+  page.setHistory([]);
+  page.set("button[aria-label='Open sidebar' i]", [open]);
+  page.set("button[aria-label='Close sidebar' i]", [close]);
+  return { expandClicks: () => open.clicks.length };
+}
+
+test("the navigation rail is expanded before the history baseline is taken", async () => {
+  // Measured on the live profile: 0 links collapsed, 14 expanded. A baseline
+  // read from a collapsed rail sees nothing, so the post-submission diff has
+  // nothing to compare and every execution is refused attribution.
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  const sidebar = collapsedSidebar(page, ["/app/older111111", "/app/older222222"]);
+  page.conversations.set("/app/a1b2c3d4e5f6", [PROMPT]);
+
+  const adapter = await armed(page);
+  assert.equal(sidebar.expandClicks(), 1, "the rail was expanded before the baseline");
+
+  // A conversation that existed before submission must never be mistaken for
+  // this execution's, which is exactly what an empty baseline would have done.
+  page.setHistory(["/app/older111111", "/app/older222222", "/app/a1b2c3d4e5f6"]);
+  await adapter.executeStage(context("SUBMITTED"));
+
+  const durable = adapter.durableIdentity("execution-gemini");
+  assert.equal(durable?.state, "DURABLE_IDENTITY_RECOVERED");
+  assert.equal(durable?.conversationUrl, DURABLE);
+  assert.equal(
+    durable?.candidatesConsidered,
+    1,
+    "only the genuinely new conversation was a candidate",
+  );
+});
+
+test("an already-expanded rail is never toggled shut", async () => {
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  // Expanded: the open control exists in the DOM but is not visible, which is
+  // what the live page showed. Clicking it would collapse the list.
+  const open = new FakeGeminiElement("button");
+  open.attributes.set("aria-label", "Open sidebar");
+  open.visible = false;
+  page.set("button[aria-label='Open sidebar' i]", [open]);
+  page.setHistory(["/app/older111111"]);
+  page.conversations.set("/app/a1b2c3d4e5f6", [PROMPT]);
+
+  const adapter = await armed(page);
+  assert.equal(open.clicks.length, 0, "a hidden expand control is never clicked");
+
+  page.setHistory(["/app/older111111", "/app/a1b2c3d4e5f6"]);
+  await adapter.executeStage(context("SUBMITTED"));
+  assert.equal(open.clicks.length, 0);
+  assert.equal(adapter.durableIdentity("execution-gemini")?.state, "DURABLE_IDENTITY_RECOVERED");
+});
+
+test("a history list still filling is not trusted as the baseline", async () => {
+  // The list arrives in stages. Recording the first read would treat the
+  // late-arriving older conversation as new, and attribute this execution to
+  // somebody else's conversation.
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  page.conversations.set("/app/a1b2c3d4e5f6", [PROMPT]);
+  page.setHistory(["/app/older111111"]);
+  let reads = 0;
+  const originalQueryAll = page.queryAll.bind(page);
+  page.queryAll = (selector: string): Promise<readonly PlatformDomElement[]> => {
+    if (selector === "a[href^='/app/']") {
+      reads += 1;
+      if (reads === 2) page.setHistory(["/app/older111111", "/app/older222222"]);
+    }
+    return originalQueryAll(selector);
+  };
+
+  const adapter = await armed(page);
+  page.setHistory(["/app/older111111", "/app/older222222", "/app/a1b2c3d4e5f6"]);
+  await adapter.executeStage(context("SUBMITTED"));
+
+  const durable = adapter.durableIdentity("execution-gemini");
+  assert.equal(durable?.state, "DURABLE_IDENTITY_RECOVERED");
+  // Which conversation, not merely that one was found: an unsettled baseline
+  // treats an older conversation as new and recovers the wrong one.
+  assert.equal(durable?.conversationUrl, DURABLE);
+  assert.equal(
+    durable?.candidatesConsidered,
+    1,
+    "the settled baseline held both older conversations, so only one candidate was new",
+  );
+});
+
+test("ANSWER_STABLE refuses to proceed when no identity exists in this process", async () => {
+  // A resume replays SUBMITTED from its checkpoint rather than executing it, so
+  // the in-memory identity map is empty. That is an absent check, not a passed
+  // one, and it used to fall through and read whatever the page showed.
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  const adapter = adapterFor(page);
+
+  const completion = await adapter.executeStage(context("ANSWER_STABLE"));
+
+  assert.equal(completion.outcome, "REVIEW_REQUIRED");
+  assert.equal(
+    completion.outcome === "REVIEW_REQUIRED" && completion.blocker.code,
+    "OPERATOR_REVIEW_REQUIRED",
+  );
+  assert.match(
+    String(completion.outcome === "REVIEW_REQUIRED" && completion.blocker.safeMessage),
+    /identity is unavailable in this process/u,
+  );
+});
+
+test("a history entry that appears after the address bar gives up is still recovered", async () => {
+  // The live failure this pins: Gemini wrote the conversation to history a
+  // moment after the URL poll budget ran out. History used to be sampled
+  // exactly once, at that instant, so the entry was missed permanently and an
+  // execution that had already spent its submission was refused attribution.
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  page.conversations.set("/app/a1b2c3d4e5f6", [PROMPT]);
+  // Keyed on the history read itself, not on elapsed waits: the entry does not
+  // exist for the first look at history, only for a later one. Sampling once
+  // therefore cannot find it, and sampling repeatedly can.
+  const originalQueryAll = page.queryAll.bind(page);
+  let historyReads = 0;
+  page.queryAll = (selector: string): Promise<readonly PlatformDomElement[]> => {
+    if (selector === "a[href^='/app/']") {
+      historyReads += 1;
+      // Read 1 is the pre-submission baseline. Read 2 is the first look at
+      // history after submission and must find nothing; the entry appears only
+      // for read 3, which a single sample never performs.
+      if (historyReads === 3) page.setHistory(["/app/a1b2c3d4e5f6"]);
+    }
+    return originalQueryAll(selector);
+  };
+
+  const adapter = await armed(page, { durableIdentityHistoryPolls: 6 });
+  const result = await adapter.executeStage(context("SUBMITTED"));
+
+  assert.equal(result.outcome, "SUCCESS");
+  const durable = adapter.durableIdentity("execution-gemini");
+  assert.equal(durable?.state, "DURABLE_IDENTITY_RECOVERED");
+  assert.equal(durable?.conversationUrl, DURABLE);
+  // The attribution test itself is unchanged: one new conversation, one user
+  // turn, and that turn equal to the approved prompt.
+  assert.equal(durable?.candidatesConsidered, 1);
+});
+
+test("an unresolved identity records what it actually observed", async () => {
+  const page = signedIn({ submissionEffects: ["ONE"] });
+  const adapter = await armed(page);
+
+  await adapter.executeStage(context("SUBMITTED"));
+  const durable = adapter.durableIdentity("execution-gemini");
+
+  assert.equal(durable?.state, "DURABLE_IDENTITY_UNRESOLVED");
+  // Without these, an unresolved identity can only be diagnosed by running the
+  // prompt again -- which is the one thing that must never happen.
+  assert.match(String(durable?.reason), /history entries visible: \d+/u);
+  assert.match(String(durable?.reason), /baseline: \d+/u);
+  assert.match(String(durable?.reason), /address bar: /u);
 });
 
 test("multiple new conversations stop for review rather than guessing", async () => {

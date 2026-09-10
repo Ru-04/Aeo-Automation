@@ -3,6 +3,7 @@ import { defaultPlatformExecutionPolicy } from "../application/platform-executio
 import { WorkspaceContextProvider } from "../application/workspace-context.js";
 import { OperatorReviewBrowserRecoveryService } from "../browser/operator-review-browser-recovery.js";
 import { PlaywrightBrowserSessionManager } from "../browser/playwright-session-manager.js";
+import { RoutedBrowserSessionManager } from "../browser/routed-browser-session-manager.js";
 import { PlaywrightScreencastAdapter } from "../browser/adapters/screencast/screencast-adapter.js";
 import { PlaywrightScreencastPageResolver } from "../browser/adapters/screencast/playwright-dom.js";
 import type { ScreencastAdapter } from "../browser/adapters/screencast/contracts.js";
@@ -88,32 +89,23 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
     options.config.python.timeoutMs * 12,
   );
 
+  const browserSessions = new RoutedBrowserSessionManager((clientId, workspaceId) => {
+    const layout = resolveClientWorkspaceStorage(options.config, clientId, workspaceId);
+    return new PlaywrightBrowserSessionManager(
+      new ProfileRegistry(layout),
+      options.config.browser,
+    );
+  });
+
   // The session manager needs a registry; profiles live per client/workspace, so
   // it is built per job from the job's own workspace context.
   const runtime = createExecutionRuntime({
     config: options.config,
     workspaces,
     platformPolicy: defaultPlatformExecutionPolicy(options.sheet),
-    browserSessions: {
-      openSession: async (request) => {
-        const layout = resolveClientWorkspaceStorage(
-          options.config,
-          request.clientId,
-          request.workspaceId,
-        );
-        const sessions = new PlaywrightBrowserSessionManager(
-          new ProfileRegistry(layout),
-          options.config.browser,
-        );
-        return sessions.openSession(request);
-      },
-    },
+    browserSessions,
     browserRecovery: new OperatorReviewBrowserRecoveryService(),
     platformAdapterFor: (platform, spec, context) => {
-      const sessions = new PlaywrightBrowserSessionManager(
-        context.profiles,
-        options.config.browser,
-      );
       return selectPlatformAdapter(
         {
           platform,
@@ -122,9 +114,9 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
           modelPolicy: spec.modelPolicy ?? "PINNED",
         },
         {
-          chatgptPages: new PlaywrightChatGPTPageResolver(sessions),
-          geminiPages: new PlaywrightGeminiPageResolver(sessions),
-          perplexityPages: new PlaywrightPerplexityPageResolver(sessions),
+          chatgptPages: new PlaywrightChatGPTPageResolver(browserSessions),
+          geminiPages: new PlaywrightGeminiPageResolver(browserSessions),
+          perplexityPages: new PlaywrightPerplexityPageResolver(browserSessions),
           completionPolicy: COMPLETION_POLICY,
           captureDirectory: context.layout.artifacts,
         },
@@ -146,6 +138,17 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
       workspaces,
       identity: new StoredIdentityResolver(PRINCIPAL_SCOPES),
       owner: options.owner,
+      workstationDependencyAvailable: (dependency) => {
+        switch (dependency) {
+          case "SCREENCAST":
+            return options.config.screencast?.enabled === true;
+          case "WORKBOOK_WRITE":
+            // Workspace construction requires the guarded workbook gateway and
+            // update tool. If composition reached this point, the capability is
+            // present; individual workbook integrity is checked separately.
+            return true;
+        }
+      },
     }),
     pollIntervalMs: options.pollIntervalMs ?? 2_000,
     // Comfortably inside the claim lease, so an ordinary long stage never looks

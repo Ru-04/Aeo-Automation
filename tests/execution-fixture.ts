@@ -5,6 +5,7 @@ import { ReconciliationService } from "../src/application/reconciliation-service
 import { approveRunPlan, createDraftRunPlan } from "../src/application/run-plan-service.js";
 import type { OutputField } from "../src/domain/run-plan.js";
 import type { ExecutionStage } from "../src/domain/stages.js";
+import type { TaskScope } from "../src/domain/task-scope.js";
 import type { StageExecutor } from "../src/domain/execution.js";
 import { ProfileLeaseManager } from "../src/infrastructure/profile-lease-manager.js";
 import { AuditLog } from "../src/logging/audit-log.js";
@@ -23,6 +24,9 @@ import {
 } from "../src/testing/mock-platform-adapter.js";
 import { acquireTestWorkstationLease, createTestLayout, type TestLayout } from "./test-layout.js";
 
+/** What this fixture's modelled sheet holds in its prompt cell. */
+export const FIXTURE_PROMPT = "local prompt never passed to logs or artifacts";
+
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 
@@ -38,6 +42,9 @@ export interface ExecutionFixtureOptions {
   readonly stageExecutor?: StageExecutor;
   /** Approved output scope; defaults to the citation + screenshot pair. */
   readonly outputFields?: readonly OutputField[];
+  /** The plan's frozen task scope. CITATION_ONLY needs no target names. */
+  readonly taskScope?: TaskScope;
+  readonly targetDisplayNames?: readonly string[];
   /**
    * The workbook fingerprint the plan was approved against.
    *
@@ -84,6 +91,21 @@ export function createExecutionFixture(options: ExecutionFixtureOptions = {}): E
       createdAt: "2026-08-25T00:00:00.000Z",
       inputFingerprint: options.workbookFingerprint ?? HASH_A,
       failurePolicy: options.failurePolicy ?? "STOP",
+      // Every plan now records what it was scoped to. The runtime rebuilds its
+      // execution policy from exactly these values, so a fixture that omitted
+      // them would be testing a plan the worker refuses to run.
+      scope: {
+        taskScope: options.taskScope ?? "CITATION_ONLY",
+        targetHostname: "example.com",
+        targetDisplayNames: options.targetDisplayNames ?? ["Example"],
+        requiredStages: options.requiredStages ?? [
+          "READY",
+          "SUBMISSION_ARMED",
+          "SUBMITTED",
+          "EXTRACTED",
+          "CAPTURED",
+        ],
+      },
       executions: [
         {
           executionKey: "execution-one",
@@ -97,7 +119,7 @@ export function createExecutionFixture(options: ExecutionFixtureOptions = {}): E
             : { profileId: options.executionProfileId }),
           model: "ChatGPT",
           mode: "ChatGPT",
-          exactPrompt: "local prompt never passed to logs or artifacts",
+          exactPrompt: FIXTURE_PROMPT,
           promptSha256: HASH_B,
           targetHostname: "example.com",
           requiredStages: options.requiredStages ?? [

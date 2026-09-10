@@ -158,11 +158,17 @@ interface Harness {
   cleanup(): void;
 }
 
-function harness(options: { crashAt?: ExecutionStage; kind?: "PILOT" | "BATCH" } = {}): Harness {
+function harness(
+  options: {
+    crashAt?: ExecutionStage;
+    kind?: "PILOT" | "BATCH";
+    unavailableWorkstationDependencies?: readonly ("SCREENCAST" | "WORKBOOK_WRITE")[];
+  } = {},
+): Harness {
   const files = createTestLayout("client-one", "workspace-one");
   const dbDir = mkdtempSync(join(tmpdir(), "seo-worker-"));
   const config = validateRuntimeConfig(defaultRuntimeConfig(files.root));
-  const tools = new Tools({ sourceFingerprint: FINGERPRINT });
+  const tools = new Tools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
   const workspaces = new WorkspaceContextProvider({
     config,
     inspectScript: "inspect_workbook.py",
@@ -196,6 +202,12 @@ function harness(options: { crashAt?: ExecutionStage; kind?: "PILOT" | "BATCH" }
       createdAt: "2026-09-04T00:00:00.000Z",
       inputFingerprint: FINGERPRINT,
       failurePolicy: "STOP",
+      scope: {
+        taskScope: "FULL",
+        targetHostname: "totalimageworks.com",
+        targetDisplayNames: ["Total Image Works", "totalimageworks"],
+        requiredStages: FULL_STAGES,
+      },
       executions: [
         {
           executionKey: EXECUTION_KEY,
@@ -297,6 +309,8 @@ function harness(options: { crashAt?: ExecutionStage; kind?: "PILOT" | "BATCH" }
       workspaces,
       identity: new StoredIdentityResolver(PRINCIPAL_SCOPES),
       owner: "test-worker",
+      workstationDependencyAvailable: (dependency) =>
+        !(options.unavailableWorkstationDependencies ?? []).includes(dependency),
     }),
     pollIntervalMs: 10,
     heartbeatIntervalMs: 10_000,
@@ -417,6 +431,21 @@ test("a cancellation requested before execution stops the job without opening a 
     h.cleanup();
   }
 });
+
+for (const dependency of ["SCREENCAST", "WORKBOOK_WRITE"] as const) {
+  test(`a FULL job with unavailable ${dependency} stops before browser execution`, async () => {
+    const h = harness({ unavailableWorkstationDependencies: [dependency] });
+    try {
+      const result = await h.loop.runOnce();
+      assert.equal(result.outcomes[0]?.finalState, "REVIEW_REQUIRED");
+      assert.match(result.outcomes[0]?.reason ?? "", /scope dependency unavailable/iu);
+      assert.deepEqual(h.platform.stagesRun, [], "no stage ran, so no browser or prompt was used");
+      assert.equal(h.screencast.uploadsPerformed, 0);
+    } finally {
+      h.cleanup();
+    }
+  });
+}
 
 /* ------------------------------ crash recovery ---------------------------- */
 

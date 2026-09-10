@@ -1,0 +1,446 @@
+{
+  "manifestVersion": 1,
+  "purpose": "Expected MCP surface of the seo-automation server. Compared field by field by scripts/Validate-McpProtocol.ps1 against a live server, and against the running code by tests/mcp-surface-manifest.test.ts so the two can never drift apart silently.",
+  "server": {
+    "name": "seo-automation",
+    "version": "0.1.0"
+  },
+  "supportedProtocolVersions": [
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+    "2024-10-07"
+  ],
+  "requestedProtocolVersion": "2025-06-18",
+  "toolCount": 11,
+  "readOnlyTools": ["check_readiness", "download_output", "get_run_status", "inspect_workbook"],
+  "safeToCallTools": ["check_readiness", "get_run_status"],
+  "safeToCallRationale": "The only two tools that take no server-issued identifier that must exist, touch no workbook, start no Python and return no file bytes. inspect_workbook and download_output are read-only but are NOT called: the first runs the Python inspector, the second returns workbook bytes.",
+  "forbiddenToolNameSubstrings": [
+    "browser",
+    "page",
+    "navigate",
+    "click",
+    "screenshot",
+    "playwright",
+    "chrome",
+    "shell",
+    "exec",
+    "spawn",
+    "command",
+    "terminal",
+    "bash",
+    "powershell",
+    "eval",
+    "script",
+    "read_file",
+    "write_file",
+    "file_read",
+    "file_write",
+    "fs_",
+    "filesystem",
+    "path",
+    "admin",
+    "sudo",
+    "grant",
+    "revoke",
+    "token",
+    "secret",
+    "credential",
+    "config",
+    "setting",
+    "sql",
+    "query_db",
+    "delete",
+    "destroy"
+  ],
+  "prohibitedInputFields": [
+    "path",
+    "filePath",
+    "localPath",
+    "sourceWorkbookPath",
+    "outputPath",
+    "artifactPath",
+    "checkpointPath",
+    "profileId",
+    "profilePath",
+    "userDataDir",
+    "folderUrl",
+    "screencast",
+    "verificationUrl",
+    "loginUrl",
+    "model",
+    "modelPolicy",
+    "mode",
+    "clientId",
+    "workspaceId",
+    "principalId",
+    "command",
+    "env",
+    "config"
+  ],
+  "tools": [
+    {
+      "name": "approve_pilot",
+      "title": "Approve the pilot result (gate 2 of 2)",
+      "description": "Records that a human accepted a completed pilot job's evidence. Bound to the plan hash, the workbook fingerprint and that pilot job. Only a completed pilot can be approved.",
+      "requiredScope": "seo:approve",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "pilotJobId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": ["planId", "revision", "planHash", "pilotJobId"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "approve_run_plan",
+      "title": "Approve the mapping (gate 1 of 2)",
+      "description": "Approves a draft plan, bound to the exact plan hash the approver reviewed. Freezes the task scope, target hostname and target display names into the plan and echoes them back. A re-planned workbook, or a change to those names, produces a different hash and invalidates this approval. Production execution still requires a separate pilot approval.",
+      "requiredScope": "seo:approve",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": ["planId", "revision", "planHash"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check_readiness",
+      "title": "Check execution readiness",
+      "description": "Reports profile registration, lease state and whether the approved task scope's production dependencies are configured. Never claims an account is signed in; that is proven only by a run.",
+      "requiredScope": "seo:inspect",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_run_plan",
+      "title": "Create a draft run plan",
+      "description": "Builds a draft plan from a stored workbook and returns its immutable plan hash, the planned rows and any excluded rows. Requires approval before anything executes. Model, mode and browser profile are server-side policy and cannot be supplied. Returns the task scope and the target display names the plan will be scored against; supply targetDisplayNames when they cannot be derived from the hostname without guessing.",
+      "requiredScope": "seo:plan",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workbookId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "targetHostname": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 253,
+            "pattern": "^(?!-)[a-z0-9-]{1,63}(?<!-)(\\.(?!-)[a-z0-9-]{1,63}(?<!-))+$"
+          },
+          "platforms": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["chatgpt", "gemini", "perplexity"]
+            }
+          },
+          "targetDisplayNames": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120
+            }
+          }
+        },
+        "required": ["workbookId", "targetHostname"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "download_output",
+      "title": "Download a verified output workbook",
+      "description": "Returns a verified output workbook as base64, after checking the full user, workspace, job and output ownership chain. An unverified output is not registered and therefore cannot be downloaded.",
+      "requiredScope": "seo:download",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "outputId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": ["jobId", "outputId"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_run_status",
+      "title": "Read sanitized run status",
+      "description": "Returns the job state, per-execution stage progress, blockers and any registered outputs. Carries no prompt text, page content or filesystem path.",
+      "requiredScope": "seo:status",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": ["jobId"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inspect_workbook",
+      "title": "Inspect a workbook read-only",
+      "description": "Returns the sanitized inspection report for a stored workbook: mapping, eligible rows, ambiguities, warnings and the proposed pilot. Opens no browser and writes nothing. Prompt text is never returned.",
+      "requiredScope": "seo:inspect",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workbookId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "targetDomain": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 253,
+            "pattern": "^(?!-)[a-z0-9-]{1,63}(?<!-)(\\.(?!-)[a-z0-9-]{1,63}(?<!-))+$"
+          }
+        },
+        "required": ["workbookId"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "resume_run",
+      "title": "Resume a stopped run",
+      "description": "Queues a resume of an earlier job. The orchestrator replays checkpoints and continues from the first incomplete stage; a prompt already submitted is never submitted again.",
+      "requiredScope": "seo:execute",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          }
+        },
+        "required": ["jobId", "idempotencyKey"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start_batch",
+      "title": "Queue the approved production batch",
+      "description": "Queues every approved execution. Refused unless a pilot approval exists for this exact plan hash and workbook fingerprint.",
+      "requiredScope": "seo:execute",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          }
+        },
+        "required": ["planId", "revision", "planHash", "idempotencyKey"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start_pilot",
+      "title": "Queue the approved pilot row",
+      "description": "Queues the first approved execution and returns a job ID. Queuing is not execution: a worker must claim the job. Use get_run_status to observe it.",
+      "requiredScope": "seo:execute",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          }
+        },
+        "required": ["planId", "revision", "planHash", "idempotencyKey"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "upload_workbook",
+      "title": "Upload a benchmark workbook",
+      "description": "Stores a workbook for this workspace and returns an opaque workbook ID with its fingerprint. Accepts base64 bytes only; a filesystem path is never accepted.",
+      "requiredScope": "seo:plan",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "contentBase64": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mimeType": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": ["filename", "contentBase64"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      }
+    }
+  ]
+}

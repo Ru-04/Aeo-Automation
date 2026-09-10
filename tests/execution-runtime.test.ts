@@ -128,7 +128,7 @@ interface Harness {
 function harness(): Harness {
   const files = createTestLayout("client-one", "workspace-one");
   const config = validateRuntimeConfig(defaultRuntimeConfig(files.root));
-  const tools = new RuntimePythonTools({ sourceFingerprint: FINGERPRINT });
+  const tools = new RuntimePythonTools({ sourceFingerprint: FINGERPRINT, promptCellValue: PROMPT });
   const workspaces = new WorkspaceContextProvider({
     config,
     inspectScript: "inspect_workbook.py",
@@ -158,6 +158,23 @@ function harness(): Harness {
       createdAt: "2026-09-03T00:00:00.000Z",
       inputFingerprint: FINGERPRINT,
       failurePolicy: "STOP",
+      scope: {
+        taskScope: "FULL",
+        targetHostname: "totalimageworks.com",
+        targetDisplayNames: ["Total Image Works", "totalimageworks"],
+        requiredStages: [
+          "READY",
+          "SUBMISSION_ARMED",
+          "SUBMITTED",
+          "EXTRACTED",
+          "CLASSIFIED",
+          "CAPTURED",
+          "UPLOADED",
+          "SHARE_URL",
+          "WRITTEN",
+          "VERIFIED",
+        ],
+      },
       executions: [
         {
           executionKey: EXECUTION_KEY,
@@ -235,6 +252,7 @@ function harness(): Harness {
     planHash: approved.approval.planHash,
     workbookId: workbook.workbookId,
     executionKeys: [EXECUTION_KEY],
+    resumeHumanClearable: false,
     runIdFor: () => "run-runtime",
   };
   return { files, job, platform, screencast, runtime, workspaces };

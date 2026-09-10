@@ -10,7 +10,10 @@ import { reconcileExecution } from "../domain/execution-compatibility.js";
 import { deriveExecutionKey } from "../domain/execution-key.js";
 import type { OutputField, Platform } from "../domain/run-plan.js";
 import { ExecutionCompatibilityRepository } from "../persistence/execution-compatibility-repository.js";
-import { STANDARD_WORKBOOK_HEADERS } from "../domain/workbook.js";
+import {
+  resolveWorkbookColumnLayout,
+  STANDARD_WORKBOOK_HEADERS,
+} from "../domain/workbook.js";
 import { PythonToolRunner } from "../infrastructure/python-tool-runner.js";
 import { WorkbookRowGuardReader } from "../infrastructure/workbook-row-guard-reader.js";
 import type { RuntimeConfig } from "../domain/runtime-config.js";
@@ -205,8 +208,18 @@ export async function executePrepareWorkbookPilotCommand(
     identity,
   );
 
+  // Resolved the same way the executor resolves it, from the same mapping. When
+  // preflight and the run derive a layout differently, preflight attests to
+  // something the run does not do.
+  const layout = resolveWorkbookColumnLayout(mapping);
   const guards = new WorkbookRowGuardReader(runner, resolve(options.guardScript));
-  const guardResult = await guards.read(input, report.proposed.sheet, [pilot.row], report.sha256);
+  const guardResult = await guards.read(
+    input,
+    report.proposed.sheet,
+    [pilot.row],
+    report.sha256,
+    layout,
+  );
   const guard = guardResult.guards[0];
   if (guard === undefined) throw new Error("ROW_GUARD_UNAVAILABLE");
 
@@ -224,7 +237,8 @@ export async function executePrepareWorkbookPilotCommand(
       observedModel: "<pending-execution>",
     },
     rowGuard: guard,
-    // The builder needs a non-empty column G guard, and preparation holds only
+    layout,
+    // The builder needs a non-empty prompt-column guard, and preparation holds only
     // the digest. It is labelled as a digest so it can never be mistaken for
     // prompt text, and it is not an input to the execution key.
     exactPrompt: `prompt-sha256=${pilot.prompt_sha256}`,

@@ -13,6 +13,7 @@ import { WorkbookRowGuardReader } from "../infrastructure/workbook-row-guard-rea
 import { ExecutionOrchestrator } from "./execution-orchestrator.js";
 import { ReconciliationService } from "./reconciliation-service.js";
 import type { PlatformExecutionPolicy } from "./platform-execution-policy.js";
+import { planExecutionPolicy } from "./platform-execution-policy.js";
 import { DeterministicProviderJudgmentSource } from "./stages/provider-judgment.js";
 import { createPostCapturePipeline } from "./stages/post-capture-pipeline.js";
 import { taskScopeDefinition } from "./task-scope.js";
@@ -32,6 +33,8 @@ export interface ClaimedJob {
   readonly planHash: string;
   readonly workbookId: string;
   readonly executionKeys: readonly string[];
+  /** A new, explicitly requested resume may re-attempt a human-clearable stage. */
+  readonly resumeHumanClearable: boolean;
   /** Stable per execution so a resumed job replays the same checkpoint history. */
   readonly runIdFor: (executionKey: string) => string;
 }
@@ -90,6 +93,12 @@ class DefaultExecutionRuntime implements ExecutionRuntime {
       throw new Error("Claimed job does not match the approved plan hash");
     }
 
+    // The policy comes from the plan, not from whatever this process was
+    // constructed with. The worker used to build one with no target display
+    // names and a scope nobody had approved, which is how a FULL run could be
+    // scored against a target it had never been told the name of.
+    const policy = planExecutionPolicy(plan);
+
     const results: ExecutionResult[] = [];
     // Sequential by contract: one browser job at a time, and a failure policy of
     // STOP must not have later rows already in flight when it triggers.
@@ -98,7 +107,7 @@ class DefaultExecutionRuntime implements ExecutionRuntime {
       if (spec === undefined) {
         throw new Error(`Execution is not present in the approved plan: ${executionKey}`);
       }
-      const result = await this.executeOne(context, plan, spec, job);
+      const result = await this.executeOne(context, plan, spec, job, policy);
       results.push(result);
       if (result.status !== "COMPLETED" && plan.failurePolicy === "STOP") break;
     }
@@ -117,6 +126,8 @@ class DefaultExecutionRuntime implements ExecutionRuntime {
     plan: ApprovedRunPlan,
     spec: ExecutionSpec,
     job: ClaimedJob,
+    /** Rebuilt from this plan, so the run uses the terms it was approved under. */
+    policy: PlatformExecutionPolicy,
   ): Promise<ExecutionResult> {
     const workbook = context.workbooks.require(job.workbookId);
     if (workbook.fingerprint !== plan.inputFingerprint) {
@@ -127,7 +138,6 @@ class DefaultExecutionRuntime implements ExecutionRuntime {
       this.dependencies.python,
       this.dependencies.guardScript,
     );
-    const policy = this.dependencies.platformPolicy;
     const scope = taskScopeDefinition(policy.taskScope);
 
     // The post-capture stages share this execution's artifact repository and, via
@@ -184,6 +194,7 @@ class DefaultExecutionRuntime implements ExecutionRuntime {
       revision: plan.revision,
       runId: job.runIdFor(spec.executionKey),
       executionKey: spec.executionKey,
+      resumeHumanClearable: job.resumeHumanClearable,
     });
   }
 }

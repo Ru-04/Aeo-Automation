@@ -67,3 +67,33 @@ export function isDurablePerplexityConversationUrl(url: string): boolean {
     return false;
   }
 }
+
+/**
+ * What capture must do before it photographs anything.
+ *
+ * Separated from the adapter so the decision can be exercised without standing
+ * up a browser: it is the whole of the recovery behaviour, and a resume that
+ * gets it wrong captures an unrelated page as this execution's evidence.
+ */
+export type CaptureNavigation =
+  | { readonly action: "RELOAD" }
+  | { readonly action: "NAVIGATE"; readonly url: string }
+  | { readonly action: "REFUSE"; readonly reason: string };
+
+export function planCaptureNavigation(
+  currentUrl: string,
+  recordedConversationUrl: string | undefined,
+): CaptureNavigation {
+  // Already on a conversation: reload, because Perplexity streams the answer in
+  // and keeps the sources pane transient.
+  if (isDurablePerplexityConversationUrl(currentUrl)) return { action: "RELOAD" };
+  if (recordedConversationUrl === undefined) {
+    return {
+      action: "REFUSE",
+      reason:
+        "CAPTURE_IDENTITY_UNAVAILABLE: the page is not on a Perplexity conversation and this " +
+        "execution recorded no conversation address to return to",
+    };
+  }
+  return { action: "NAVIGATE", url: recordedConversationUrl };
+}

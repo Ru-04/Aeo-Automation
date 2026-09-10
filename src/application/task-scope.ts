@@ -8,22 +8,25 @@ import { EXECUTION_STAGES, type ExecutionStage } from "../domain/stages.js";
  * Requiring a stage the scope does not need costs an account's quota and a
  * browser session for nothing; omitting one the scope does need produces a blank
  * cell that reads as a measured result.
+ *
+ * The names themselves live in `domain/task-scope.ts` -- a run plan records the
+ * scope it was approved under, and the domain may not import the application
+ * layer. They are re-exported here so every existing importer is unaffected.
  */
-export const TASK_SCOPES = Object.freeze([
-  "FULL",
-  "SCREENSHOT_ONLY",
-  "CITATION_ONLY",
-  "CITATION_AND_URLS",
-] as const);
+export {
+  TASK_SCOPES,
+  isTaskScope,
+  type ScopeDependency,
+  type TaskScope,
+} from "../domain/task-scope.js";
 
-export type TaskScope = (typeof TASK_SCOPES)[number];
+import {
+  type ScopeDependency as _ScopeDependency,
+  type TaskScope as _TaskScope,
+} from "../domain/task-scope.js";
 
-export function isTaskScope(value: unknown): value is TaskScope {
-  return TASK_SCOPES.includes(value as TaskScope);
-}
-
-/** Production capabilities a scope depends on, checked before any browser opens. */
-export type ScopeDependency = "PLATFORM_PROFILE" | "SCREENCAST" | "WORKBOOK_WRITE" | "TARGET_NAMES";
+type TaskScope = _TaskScope;
+type ScopeDependency = _ScopeDependency;
 
 export interface TaskScopeDefinition {
   readonly scope: TaskScope;

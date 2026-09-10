@@ -12,7 +12,7 @@ import { findExecutionArtifact, readJsonArtifact } from "./execution-artifacts.j
 import type { ProviderCandidate, ProviderJudgmentSource } from "./provider-judgment.js";
 
 /** The extraction artifact an adapter writes at EXTRACTED. */
-interface ExtractionArtifact {
+export interface ExtractionArtifact {
   readonly citationState: "PRESENT" | "ABSENT" | "UNKNOWN";
   readonly links: readonly string[];
   readonly answerText: string;
@@ -54,6 +54,79 @@ export interface ClassificationStageDependencies {
   readonly classifyScript: string;
   /** Production source is `DeterministicProviderJudgmentSource`. */
   readonly providerJudgments?: ProviderJudgmentSource;
+}
+
+/**
+ * Names the fields an extraction artifact is missing, in the caller's terms.
+ *
+ * Every adapter must present the same three: which citation state was observed,
+ * the answer-associated links, and the answer text.
+ */
+/**
+ * Reads an extraction artifact written before the adapters shared a contract.
+ *
+ * Extraction artifacts are durable: they outlive the adapter version that wrote
+ * them, and a run blocked at CLASSIFIED replays `EXTRACTED` from its checkpoint
+ * rather than re-executing it, so the stored bytes are never rewritten. Fixing
+ * the producer therefore does nothing for work already captured -- which is
+ * exactly what happened to the Perplexity row: the adapter was corrected, the
+ * resume re-ran classification, and it read the same pre-contract artifact and
+ * refused it again.
+ *
+ * The contract fields are recoverable without touching a page, because the
+ * legacy shape holds the same facts under different names: `state` is the
+ * citation state, and the answer-associated entries of `deduplicated` are the
+ * links. Nothing is inferred or defaulted -- an artifact that does not carry
+ * them still fails the check that follows.
+ *
+ * Keyed on the absence of `schemaVersion`, which every contract-shaped artifact
+ * carries.
+ */
+export function migrateLegacyExtraction(
+  stored: Record<string, unknown>,
+): Partial<ExtractionArtifact> {
+  if (typeof stored["schemaVersion"] === "string") {
+    return stored;
+  }
+  const migrated: Record<string, unknown> = { ...stored };
+  const state = stored["state"];
+  if (
+    migrated["citationState"] === undefined &&
+    (state === "PRESENT" || state === "ABSENT" || state === "UNKNOWN")
+  ) {
+    migrated["citationState"] = state;
+  }
+  const deduplicated = stored["deduplicated"];
+  if (migrated["links"] === undefined && Array.isArray(deduplicated)) {
+    migrated["links"] = Object.freeze(
+      deduplicated
+        .filter(
+          (entry): entry is { href: string } =>
+            typeof entry === "object" &&
+            entry !== null &&
+            (entry as { answerAssociated?: unknown }).answerAssociated === true &&
+            typeof (entry as { href?: unknown }).href === "string",
+        )
+        .map((entry) => entry.href),
+    );
+  }
+  return migrated;
+}
+
+export function describeExtractionGaps(value: Partial<ExtractionArtifact>): readonly string[] {
+  const gaps: string[] = [];
+  if (
+    value.citationState !== "PRESENT" &&
+    value.citationState !== "ABSENT" &&
+    value.citationState !== "UNKNOWN"
+  ) {
+    gaps.push("citationState is absent or not one of PRESENT/ABSENT/UNKNOWN");
+  }
+  if (!Array.isArray(value.links)) gaps.push("links is absent or not an array");
+  else if (value.links.some((link) => typeof link !== "string"))
+    gaps.push("links holds a non-string entry");
+  if (typeof value.answerText !== "string") gaps.push("answerText is absent or not a string");
+  return Object.freeze(gaps);
 }
 
 function blocker(code: BlockerCode, safeMessage: string): Blocker {
@@ -118,10 +191,31 @@ export class ClassificationStageExecutor {
       };
     }
 
-    const extraction = readJsonArtifact<ExtractionArtifact>(
+    const stored = readJsonArtifact<Record<string, unknown>>(
       this.dependencies.artifacts,
       lookup.reference,
     );
+    // An artifact already on disk may predate the shared contract.
+    const parsed = migrateLegacyExtraction(stored);
+    // Checked, not asserted.
+    //
+    // `readJsonArtifact<T>` is a cast over parsed JSON: the interface is a claim
+    // about the file, not a check of it. One adapter wrote a different shape,
+    // every field came back `undefined`, and the failure surfaced as a generic
+    // "classifier returned nothing" rather than "this artifact is missing
+    // `links`". Naming the missing field is the difference between a five-minute
+    // diagnosis and a long one.
+    const missing = describeExtractionGaps(parsed);
+    if (missing.length > 0) {
+      return {
+        outcome: "REVIEW_REQUIRED",
+        blocker: blocker(
+          "EXTRACTION_REVIEW",
+          `The extraction artifact does not satisfy the classification contract: ${missing.join(", ")}`,
+        ),
+      };
+    }
+    const extraction = parsed as ExtractionArtifact;
 
     const citation = await this.classifyCitations(extraction, context.spec.targetHostname);
     if (citation === undefined) {
@@ -129,7 +223,9 @@ export class ClassificationStageExecutor {
         outcome: "REVIEW_REQUIRED",
         blocker: blocker(
           "EXTRACTION_REVIEW",
-          "The deterministic citation classifier did not return a usable result",
+          `The deterministic citation classifier did not return a usable result${
+            this.#lastClassifierFailure === undefined ? "" : `: ${this.#lastClassifierFailure}`
+          }`,
         ),
       };
     }
@@ -204,6 +300,9 @@ export class ClassificationStageExecutor {
    * normalisation, redirector resolution and the opaque-redirector rules in
    * TypeScript -- the Python tool is the tested authority for all of it.
    */
+  /** Why the last classifier invocation produced nothing. Diagnostic only. */
+  #lastClassifierFailure: string | undefined;
+
   private async classifyCitations(
     extraction: ExtractionArtifact,
     targetHostname: string,
@@ -222,9 +321,15 @@ export class ClassificationStageExecutor {
         this.dependencies.classifyScript,
         ["--target", targetHostname, "--urls-json", urlsPath, "--citations-rendered", rendered],
       );
-      if (result.exitCode !== 0 && result.stdout.status === undefined) return undefined;
+      if (result.exitCode !== 0 && result.stdout.status === undefined) {
+        this.#lastClassifierFailure = `the classifier exited ${String(result.exitCode)} without a status`;
+        return undefined;
+      }
       return result.stdout;
-    } catch {
+    } catch (error) {
+      // Swallowing this is what turned a missing field into an unexplained
+      // failure. The message is the tool's own, never page or prompt content.
+      this.#lastClassifierFailure = error instanceof Error ? error.message : "unknown failure";
       return undefined;
     } finally {
       rmSync(directory, { recursive: true, force: true });

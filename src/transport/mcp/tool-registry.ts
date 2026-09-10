@@ -130,7 +130,7 @@ export function createToolDefinitions(): readonly McpToolDefinition[] {
       name: "create_run_plan",
       title: "Create a draft run plan",
       description:
-        "Builds a draft plan from a stored workbook and returns its immutable plan hash, the planned rows and any excluded rows. Requires approval before anything executes. Model, mode and browser profile are server-side policy and cannot be supplied.",
+        "Builds a draft plan from a stored workbook and returns its immutable plan hash, the planned rows and any excluded rows. Requires approval before anything executes. Model, mode and browser profile are server-side policy and cannot be supplied. Returns the task scope and the target display names the plan will be scored against; supply targetDisplayNames when they cannot be derived from the hostname without guessing.",
       schema: createRunPlanInput,
       mutating: true,
       handle: async (input, principal, { service }) =>
@@ -139,13 +139,16 @@ export function createToolDefinitions(): readonly McpToolDefinition[] {
           workbookId: input.workbookId,
           targetHostname: input.targetHostname,
           ...(input.platforms === undefined ? {} : { platforms: input.platforms }),
+          ...(input.targetDisplayNames === undefined
+            ? {}
+            : { targetDisplayNames: input.targetDisplayNames }),
         }),
     }),
     defineTool({
       name: "approve_run_plan",
       title: "Approve the mapping (gate 1 of 2)",
       description:
-        "Approves a draft plan, bound to the exact plan hash the approver reviewed. A re-planned workbook produces a different hash and invalidates this approval. Production execution still requires a separate pilot approval.",
+        "Approves a draft plan, bound to the exact plan hash the approver reviewed. Freezes the task scope, target hostname and target display names into the plan and echoes them back. A re-planned workbook, or a change to those names, produces a different hash and invalidates this approval. Production execution still requires a separate pilot approval.",
       schema: approveRunPlanInput,
       mutating: true,
       handle: (input, principal, { service }) =>

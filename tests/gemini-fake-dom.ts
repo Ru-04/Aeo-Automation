@@ -223,14 +223,18 @@ export class FakeGeminiPage implements PlatformDomPage {
   public goto(url: string): Promise<void> {
     this.currentUrl = url;
     const path = url.replace(/^https:\/\/gemini\.google\.com/u, "").split(/[?#]/u)[0] ?? "";
-    const turns = this.conversations.get(path);
-    if (turns !== undefined) {
-      this.userTurnElements.splice(0);
-      for (const text of turns) {
-        const turn = new FakeGeminiElement(undefined);
-        turn.textValue = text;
-        this.userTurnElements.push(turn);
-      }
+    // Navigating replaces what is on screen, including with nothing.
+    //
+    // Leaving the previous turns in place made a conversation this fake knows
+    // nothing about appear to hold the approved prompt, so an identity
+    // recovered from the *wrong* conversation verified cleanly. A double that
+    // cannot show a wrong answer cannot catch one being accepted.
+    const turns = this.conversations.get(path) ?? [];
+    this.userTurnElements.splice(0);
+    for (const text of turns) {
+      const turn = new FakeGeminiElement(undefined);
+      turn.textValue = text;
+      this.userTurnElements.push(turn);
     }
     return Promise.resolve();
   }

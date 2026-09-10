@@ -41,6 +41,12 @@ import {
   parseDeploymentPreflightArgs,
   type DeploymentPreflightCliOptions,
 } from "./deployment-preflight-command.js";
+import {
+  executeJobCancel,
+  formatJobCancelResult,
+  parseJobCancelArgs,
+  type JobCancelCliOptions,
+} from "./job-cancel-command.js";
 
 interface ProbeCliOptions {
   readonly command: "probe";
@@ -84,6 +90,11 @@ interface StaticTokenCommandOptions {
   readonly options: StaticTokenCliOptions;
 }
 
+interface JobCancelCommandOptions {
+  readonly command: "job-cancel";
+  readonly options: JobCancelCliOptions;
+}
+
 type CliOptions =
   | ProbeCliOptions
   | RunChatGPTCommandOptions
@@ -92,7 +103,8 @@ type CliOptions =
   | ScreencastSmokeCommandOptions
   | AuthUserCommandOptions
   | DeploymentPreflightCommandOptions
-  | StaticTokenCommandOptions;
+  | StaticTokenCommandOptions
+  | JobCancelCommandOptions;
 
 function parseArgs(args: readonly string[]): CliOptions {
   if (args[0] === "run-chatgpt") {
@@ -116,6 +128,9 @@ function parseArgs(args: readonly string[]): CliOptions {
   if (args[0] === "static-token") {
     return { command: "static-token", options: parseStaticTokenArgs(args.slice(1)) };
   }
+  if (args[0] === "job-cancel") {
+    return { command: "job-cancel", options: parseJobCancelArgs(args.slice(1)) };
+  }
   if (args[0] === "deployment-preflight") {
     return {
       command: "deployment-preflight",
@@ -124,7 +139,7 @@ function parseArgs(args: readonly string[]): CliOptions {
   }
   if (args[0] !== "probe") {
     throw new Error(
-      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N | screencast-smoke --client ID --workspace ID --image PATH [--confirm-live-screencast] | auth-user add|disable|enable|list [...] | deployment-preflight [--config PATH] [--json] | static-token generate|rotate [--secrets-file PATH] [--overlap-minutes N]",
+      "Usage: probe [--config PATH] [--no-browser] [--json] | register-profile --client ID --workspace ID --profile ID --platform PLATFORM --account-label LABEL --profile-path PATH | run-chatgpt --client ID --workspace ID --plan ID --revision N --profile ID --execution ID --confirm --completion-policy-version ID --stable-polls N --maximum-polls N | screencast-smoke --client ID --workspace ID --image PATH [--confirm-live-screencast] | auth-user add|disable|enable|list [...] | deployment-preflight [--config PATH] [--json] | static-token generate|rotate [--secrets-file PATH] [--overlap-minutes N] | job-cancel --job-id ID [--config PATH] [--client ID] [--workspace ID]",
     );
   }
   let configPath: string | undefined;
@@ -200,6 +215,18 @@ async function main(): Promise<void> {
     // a machine-readable mode invites it into a pipeline, a log or a file.
     const result = executeStaticTokenCommand(options.options);
     process.stdout.write(formatStaticTokenResult(result));
+    return;
+  }
+
+  if (options.command === "job-cancel") {
+    const config = loadRuntimeConfig(options.options.configPath);
+    const result = executeJobCancel(config, options.options);
+    process.stdout.write(`${formatJobCancelResult(result)}
+`);
+    // A request that changed nothing is not a success. UNKNOWN_JOB and
+    // ALREADY_TERMINAL both mean the job the operator meant to stop was not
+    // stopped by this command, and a script must be able to tell.
+    process.exitCode = result.outcome === "CANCELLATION_REQUESTED" ? 0 : 1;
     return;
   }
 

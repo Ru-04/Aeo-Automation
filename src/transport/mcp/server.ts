@@ -361,6 +361,35 @@ export async function startMcpServer(options: McpServerOptions): Promise<Running
       }
     }
 
+    /* -------------------------------- method --------------------------------- */
+
+    // This transport is stateless by construction: `sessionIdGenerator` is
+    // undefined and a fresh server and transport are built per request. A GET
+    // therefore opens a standalone SSE stream that belongs to a transport no
+    // other request will ever reach, so nothing can ever be written to it. The
+    // SDK's session check is disabled in stateless mode and does not catch this,
+    // so the stream is held open until the client gives up -- a connection spent
+    // on a message that cannot arrive.
+    //
+    // The specification lets a server that does not offer the stream answer 405,
+    // and that is the honest answer here. Placed after authentication so an
+    // anonymous caller still gets 401 and learns nothing about the endpoint.
+    if (request.method === "GET") {
+      log("REJECTED", "SSE_STREAM_NOT_OFFERED", principal?.principalId);
+      respondJson(
+        response,
+        405,
+        {
+          category: "INVALID_REQUEST",
+          message:
+            "This endpoint is stateless and offers no standalone SSE stream. Send JSON-RPC messages with POST.",
+          correlationId,
+        },
+        { allow: "POST" },
+      );
+      return;
+    }
+
     /* --------------------------------- body ---------------------------------- */
 
     const body = await collectBody(request, config.maximumRequestBytes);

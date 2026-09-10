@@ -33,6 +33,25 @@ const HOME = "https://www.perplexity.ai/";
 const PROFILE = resolve("profiles", "user", "main", "perplexity-profile");
 const OUT_DIR = resolve("artifacts", "perplexity-discovery");
 
+/**
+ * Width matters, so it is settable.
+ *
+ * Perplexity lays the Sources pane out against the viewport: at 1400px it sits
+ * inline and `sources.expand` does not exist, and narrower it collapses behind
+ * that control. A diagnostic run wider than the capture runs is therefore not
+ * evidence about the capture. The worker passes no `viewport` to
+ * `launchPersistentContext`, so it gets Playwright's 1280x720 default -- pass
+ * PERPLEXITY_DIAGNOSTIC_VIEWPORT=1280x720 to observe what capture observes.
+ */
+const VIEWPORT = (() => {
+  const requested = process.env["PERPLEXITY_DIAGNOSTIC_VIEWPORT"];
+  if (requested === undefined) return { width: 1400, height: 900 };
+  const match = /^(\d{3,5})x(\d{3,5})$/u.exec(requested.trim());
+  if (match === null)
+    throw new Error(`PERPLEXITY_DIAGNOSTIC_VIEWPORT must look like 1280x720; got ${requested}`);
+  return { width: Number(match[1]), height: Number(match[2]) };
+})();
+
 const log = (line) => process.stdout.write(`${line}\n`);
 
 function acquireProfileLease() {
@@ -334,13 +353,14 @@ async function resolveSemantics(registry, domPage, semantics) {
 
 async function main() {
   log("\nPerplexity selector diagnostic (read-only; submits nothing)\n");
+  log(`  Viewport: ${String(VIEWPORT.width)}x${String(VIEWPORT.height)}`);
   const release = acquireProfileLease();
   log(`  Profile leased: ${PROFILE}`);
   let context;
   try {
     context = await chromium.launchPersistentContext(PROFILE, {
       headless: false,
-      viewport: { width: 1400, height: 900 },
+      viewport: VIEWPORT,
       reducedMotion: "reduce",
     });
   } catch (error) {

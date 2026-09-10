@@ -1,10 +1,9 @@
 import type { WorkbookScore } from "../domain/answer-classification.js";
 import type { OutputField } from "../domain/run-plan.js";
 import {
-  PROTECTED_WORKBOOK_COLUMNS,
   serializeWorkbookValues,
-  WRITABLE_WORKBOOK_COLUMNS,
   type WorkbookCellUpdate,
+  type WorkbookColumnLayout,
   type WorkbookRowGuard,
   type WorkbookWritePlan,
 } from "../domain/workbook.js";
@@ -38,19 +37,19 @@ function isApprovedShareUrl(value: string | undefined): boolean {
   }
 }
 
-const OUTPUT_COLUMNS: Readonly<Partial<Record<OutputField, string>>> = Object.freeze({
-  score: "H",
-  "named-position": "I",
-  citation: "J",
-  "target-urls": "K",
-  competitors: "L",
-  screenshot: "N",
-  // Operator decision 2026-08-31: column N carries the Screencast share URL
-  // rather than a local artifact path, so a reader of the workbook can open the
-  // evidence. The PNG is still retained in the run artifacts, which is what lets
-  // a row be re-verified if a share link is ever lost.
-  "screencast-url": "N",
-});
+/**
+ * Output fields whose column comes from the resolved layout.
+ *
+ * The letters used to live here, fixed to the standard workbook. They are now
+ * read from `request.layout`, which `resolveWorkbookColumnLayout` derives from
+ * the sheet's own headers -- and which reproduces exactly these letters for the
+ * standard workbook.
+ *
+ * Operator decision 2026-08-31: the evidence column carries the Screencast
+ * share URL rather than a local artifact path, so a reader of the workbook can
+ * open the evidence. The PNG is still retained in the run artifacts, which is
+ * what lets a row be re-verified if a share link is ever lost.
+ */
 
 /**
  * Output fields whose workbook rules the operator has not yet defined.
@@ -58,9 +57,6 @@ const OUTPUT_COLUMNS: Readonly<Partial<Record<OutputField, string>>> = Object.fr
  * `screencast-url` was here until its column was approved; nothing remains.
  */
 export const UNDEFINED_OUTPUT_RULES: readonly OutputField[] = Object.freeze([]);
-
-/** The observed model column, recorded outside the approved output-field set. */
-const MODEL_COLUMN = "D";
 
 export interface ExecutionOutputs {
   /** `Y` or `N`, or null when classification returned review. */
@@ -86,8 +82,10 @@ export interface BuildWritePlanRequest {
   readonly outputs: ExecutionOutputs;
   /** Protected values read from the workbook, excluding the prompt column. */
   readonly rowGuard: ReadRowGuard;
-  /** The approved prompt from the RunPlan, used as the column G guard value. */
+  /** The approved prompt from the RunPlan, used as the prompt column's guard value. */
   readonly exactPrompt: string;
+  /** Where this workbook keeps each field, resolved from its own headers. */
+  readonly layout: WorkbookColumnLayout;
   /** Only true when the operator approved overwriting existing output. */
   readonly replaceNonEmpty?: boolean;
 }
@@ -121,7 +119,7 @@ export class WorkbookWritePlanBuilder {
     for (const field of request.outputFields) {
       if (UNDEFINED_OUTPUT_RULES.includes(field)) {
         reasons.push(`OUTPUT_RULE_UNDEFINED: ${field}`);
-      } else if (OUTPUT_COLUMNS[field] === undefined) {
+      } else if (request.layout.outputColumns[field] === undefined) {
         reasons.push(`OUTPUT_FIELD_UNMAPPED: ${field}`);
       }
     }
@@ -149,9 +147,9 @@ export class WorkbookWritePlanBuilder {
     ) {
       reasons.push("SCREENSHOT_EVIDENCE_MISSING");
     }
-    // Both evidence fields resolve to column N. Requesting both would produce two
-    // updates for one cell, so it is refused here rather than leaving whichever
-    // ran last to decide what the row says.
+    // Both evidence fields resolve to the sheet's single evidence column.
+    // Requesting both would produce two updates for one cell, so it is refused
+    // here rather than leaving whichever ran last to decide what the row says.
     if (
       request.outputFields.includes("screenshot") &&
       request.outputFields.includes("screencast-url")
@@ -172,15 +170,20 @@ export class WorkbookWritePlanBuilder {
       updates.push({
         sheet: request.sheet,
         cell: cell(column, request.row),
-        value,
+        // An empty string is written as a blank cell and reads back as null, so
+        // an update intending `""` can never verify: the writer compares what it
+        // intended against what it observes and reports WRITE_VALIDATION_FAILED
+        // for a cell it wrote exactly as asked. A field with nothing to say means
+        // a blank cell, and null is what a blank cell is.
+        value: value === "" ? null : value,
         replaceNonEmpty,
       });
     };
 
-    if (request.outputs.observedModel !== undefined)
-      add(MODEL_COLUMN, request.outputs.observedModel);
+    if (request.outputs.observedModel !== undefined && request.layout.modelColumn !== undefined)
+      add(request.layout.modelColumn, request.outputs.observedModel);
     for (const field of request.outputFields) {
-      const column = OUTPUT_COLUMNS[field];
+      const column = request.layout.outputColumns[field];
       if (column === undefined) continue;
       if (field === "citation") add(column, request.outputs.citation);
       else if (field === "score") add(column, request.outputs.score ?? null);
@@ -200,7 +203,7 @@ export class WorkbookWritePlanBuilder {
         ...request.rowGuard.protectedValues,
         // The prompt guard comes from the approved RunPlan, never from a
         // separate read of the workbook.
-        G: request.exactPrompt,
+        [request.layout.promptColumn]: request.exactPrompt,
       }),
     };
 
@@ -209,8 +212,9 @@ export class WorkbookWritePlanBuilder {
       plan: Object.freeze({
         schemaVersion: "1",
         sourceFingerprint: request.sourceFingerprint,
-        protectedColumns: PROTECTED_WORKBOOK_COLUMNS,
-        writableColumns: WRITABLE_WORKBOOK_COLUMNS,
+        promptColumn: request.layout.promptColumn,
+        protectedColumns: request.layout.protectedColumns,
+        writableColumns: request.layout.writableColumns,
         rowGuards: Object.freeze([guard]),
         updates: Object.freeze(updates),
       }),

@@ -5,7 +5,13 @@ import { join } from "node:path";
 import type { Blocker, BlockerCode } from "../../domain/blockers.js";
 import type { StageExecutionContext, StageExecutionResult } from "../../domain/execution.js";
 import type { OutputField } from "../../domain/run-plan.js";
-import { PROTECTED_WORKBOOK_COLUMNS, type WorkbookWritePlan } from "../../domain/workbook.js";
+import {
+  resolveWorkbookColumnLayout,
+  WorkbookLayoutError,
+  type WorkbookColumnLayout,
+  type WorkbookHeaderMapping,
+  type WorkbookWritePlan,
+} from "../../domain/workbook.js";
 import type { WorkbookGateway } from "../../infrastructure/workbook-gateway.js";
 import type { WorkbookRowGuardReader } from "../../infrastructure/workbook-row-guard-reader.js";
 import type { ArtifactRepository } from "../../persistence/artifact-repository.js";
@@ -127,6 +133,27 @@ export class WorkbookStageExecutor {
       };
     }
 
+    // Where this workbook keeps each field, read from its own headers rather
+    // than assumed. The write path used to assume the standard layout -- prompt
+    // at G, outputs at fixed letters -- so a sheet that differs had the approved
+    // prompt compared against an unrelated column and its outputs aimed at the
+    // wrong ones. That was discovered only here, at the last stage, after the
+    // prompt had been submitted and its evidence uploaded.
+    let layout: WorkbookColumnLayout;
+    try {
+      layout = await this.resolveLayout();
+    } catch (error) {
+      return {
+        outcome: "REVIEW_REQUIRED",
+        blocker: blocker(
+          "WRITE_PLAN_REJECTED",
+          error instanceof WorkbookLayoutError
+            ? `The workbook's columns could not be resolved from its headers (${error.reason}); nothing was written`
+            : "The workbook's columns could not be resolved from its headers; nothing was written",
+        ),
+      };
+    }
+
     // Guards are re-read from the workbook immediately before the write, not
     // reused from planning: a row that moved or whose prompt changed since
     // approval must stop the write rather than be written positionally.
@@ -137,6 +164,7 @@ export class WorkbookStageExecutor {
         context.spec.sheet,
         [context.spec.row],
         context.spec.workbookFingerprint,
+        layout,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
@@ -174,6 +202,7 @@ export class WorkbookStageExecutor {
       },
       rowGuard: guard,
       exactPrompt: context.spec.exactPrompt,
+      layout,
     });
     if (built.status === "REJECTED") {
       return {
@@ -294,6 +323,22 @@ export class WorkbookStageExecutor {
     const columns = [...new Set(Object.keys(write.intendedCells).map(columnOf))].filter(
       (column) => column !== undefined,
     );
+    // The same layout the write resolved. Reading back against the standard
+    // letters meant refusing this workbook's own output column, and comparing
+    // identity columns it does not have.
+    let layout: WorkbookColumnLayout;
+    try {
+      layout = await this.resolveLayout();
+    } catch {
+      return {
+        outcome: "REVIEW_REQUIRED",
+        blocker: blocker(
+          "WRITE_VALIDATION_FAILED",
+          "The workbook's columns could not be resolved for read-back",
+        ),
+      };
+    }
+
     let observed: Readonly<Record<string, string | number | null>>;
     let protectedObserved: Readonly<Record<string, string | number | null>>;
     try {
@@ -302,13 +347,15 @@ export class WorkbookStageExecutor {
         write.sheet,
         [write.row],
         columns,
+        layout.promptColumn,
       );
       observed = readBack.guards[0]?.protectedValues ?? {};
       const protectedReadBack = await this.dependencies.guards.readColumns(
         outputPath,
         write.sheet,
         [write.row],
-        PROTECTED_WORKBOOK_COLUMNS.filter((column) => column !== "G"),
+        layout.protectedColumns.filter((column) => column !== layout.promptColumn),
+        layout.promptColumn,
       );
       protectedObserved = protectedReadBack.guards[0]?.protectedValues ?? {};
     } catch {
@@ -335,7 +382,13 @@ export class WorkbookStageExecutor {
     // recorded at WRITTEN came from the source, so comparing the copy against
     // them proves the write disturbed nothing it was forbidden to touch.
     const guardResult = await this.dependencies.guards
-      .read(this.dependencies.sourceWorkbookPath, write.sheet, [write.row], write.sourceFingerprint)
+      .read(
+        this.dependencies.sourceWorkbookPath,
+        write.sheet,
+        [write.row],
+        write.sourceFingerprint,
+        layout,
+      )
       .catch(() => undefined);
     const sourceProtected = guardResult?.guards[0]?.protectedValues ?? {};
     const protectedUnchanged = Object.entries(sourceProtected).every(([column, value]) =>
@@ -398,6 +451,22 @@ export class WorkbookStageExecutor {
    * Taken from the artifact this execution actually produced, so the cell names
    * a capture that exists and is integrity-checked -- never a constructed path.
    */
+  /**
+   * Resolves the workbook's column layout from its own header row.
+   *
+   * Reads column letters only -- never header text and never prompt text -- so
+   * resolving the layout cannot become a way for prompt material to reach this
+   * stage.
+   */
+  private async resolveLayout(): Promise<WorkbookColumnLayout> {
+    const mapping: WorkbookHeaderMapping = await this.dependencies.gateway.readColumnMapping(
+      this.dependencies.sourceWorkbookPath,
+    );
+    if (Object.keys(mapping).length === 0)
+      throw new WorkbookLayoutError("WORKBOOK_LAYOUT_NOT_REPORTED");
+    return resolveWorkbookColumnLayout(mapping);
+  }
+
   private resolveScreenshotName(
     context: StageExecutionContext,
     outputFields: readonly OutputField[],

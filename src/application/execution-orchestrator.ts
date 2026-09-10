@@ -7,9 +7,16 @@ import {
   type BrowserRecoveryService,
 } from "../browser/contracts.js";
 import type { ArtifactReference } from "../domain/artifacts.js";
+import { readJsonArtifact } from "./stages/execution-artifacts.js";
+import { isResumableReviewBlocker } from "../domain/blockers.js";
 import type { Blocker, BlockerCode, BlockerDisposition } from "../domain/blockers.js";
 import type { CheckpointEvent, NewCheckpointEvent } from "../domain/checkpoints.js";
-import type { ExecutionResult, StageExecutionResult, StageExecutor } from "../domain/execution.js";
+import type {
+  ExecutionResult,
+  ExecutionState,
+  StageExecutionResult,
+  StageExecutor,
+} from "../domain/execution.js";
 import { resolveExecutionProfileId } from "../domain/run-plan.js";
 import type { ApprovedRunPlan, ExecutionSpec } from "../domain/run-plan.js";
 import type { ExecutionStage } from "../domain/stages.js";
@@ -39,6 +46,8 @@ export interface ExecuteApprovedPlanRequest {
   readonly revision: number;
   readonly runId: string;
   readonly executionKey: string;
+  /** Explicit resume authority for a prior HUMAN_CLEARABLE blocker. */
+  readonly resumeHumanClearable?: boolean;
 }
 
 export interface ExecutionOrchestratorDependencies {
@@ -62,11 +71,65 @@ function blocker(code: BlockerCode, disposition: BlockerDisposition, safeMessage
   return { code, disposition, observedAt: new Date().toISOString(), safeMessage };
 }
 
+/**
+ * True when nothing downstream of the write has been confirmed.
+ *
+ * Registration is what verification earns: `WorkbookStageExecutor.verify`
+ * registers the output only after the copy reads back correctly, so a VERIFIED
+ * stage that is not COMPLETED means no output exists for this execution. A
+ * retry therefore cannot displace or duplicate a registered result.
+ */
+function noOutputWasRegistered(state: ExecutionState): boolean {
+  return state.stages.find((stage) => stage.stage === "VERIFIED")?.disposition !== "COMPLETED";
+}
+
 function selectExecution(plan: ApprovedRunPlan, executionKey: string): ExecutionSpec {
   const spec = plan.executions.find((candidate) => candidate.executionKey === executionKey);
   if (spec === undefined)
     throw new Error(`Execution is not present in approved RunPlan: ${executionKey}`);
   return spec;
+}
+
+/**
+ * The conversation URL this execution recorded when it submitted.
+ *
+ * Read from the SUBMITTED checkpoint's own submission observation, so it is the
+ * address this execution created and no other. The armed observation is
+ * deliberately not used: it records where the prompt was typed, which is the
+ * platform's home page, not the conversation.
+ *
+ * Validated only as far as the application layer can honestly judge -- present,
+ * a string, and HTTPS. Whether it is a conversation of a particular platform is
+ * the adapter's question, and it asks it before capturing.
+ */
+export function recoveredConversationUrlFrom(
+  events: readonly CheckpointEvent[],
+  executionKey: string,
+  artifacts: ArtifactRepository,
+): string | undefined {
+  const submitted = [...events]
+    .reverse()
+    .find(
+      (event) =>
+        event.executionKey === executionKey &&
+        event.stage === "SUBMITTED" &&
+        event.disposition === "COMPLETED" &&
+        event.artifact !== undefined,
+    );
+  if (submitted?.artifact === undefined) return undefined;
+  try {
+    const observation = readJsonArtifact<{ readonly conversationUrl?: unknown }>(
+      artifacts,
+      submitted.artifact,
+    );
+    const url = observation.conversationUrl;
+    if (typeof url !== "string") return undefined;
+    return new URL(url).protocol === "https:" ? url : undefined;
+  } catch {
+    // A missing or unreadable observation is not a failure here: capture will
+    // refuse for itself, and say so, rather than this silently deciding.
+    return undefined;
+  }
 }
 
 function checkpointArtifacts(events: readonly CheckpointEvent[]): readonly ArtifactReference[] {
@@ -145,10 +208,36 @@ export class ExecutionOrchestrator {
       if (state.status === "COMPLETED") {
         return this.finalize(plan, spec, request.runId, checkpointStore);
       }
+      // An explicit resume clears a HUMAN_CLEARABLE blocker, and the few REVIEW
+      // blockers whose own contract proves what happened -- each only at the
+      // stage where that contract holds. Every other REVIEW blocker still stops
+      // the resume: what happened is uncertain, and only a person can settle it.
+      //
+      // `resumeHumanClearable` is set for a RESUME job and nothing else, so an
+      // ordinary replay of the same checkpoints never takes this path.
+      //
+      // The source workbook is deliberately not re-hashed here. Checking it at
+      // the gate would be a check whose answer could change before the write
+      // uses it; instead the retry itself binds to the approved fingerprint --
+      // the guard read and `writeCopy` both re-inspect and refuse
+      // WORKBOOK_FINGERPRINT_CHANGED -- so a workbook edited since approval
+      // stops the write rather than passing a gate.
+      const retryingHumanClearable =
+        request.resumeHumanClearable === true &&
+        state.status === "OPERATOR_REVIEW" &&
+        (state.lastBlocker?.disposition === "HUMAN_CLEARABLE" ||
+          (state.lastBlocker !== undefined &&
+            isResumableReviewBlocker(
+              state.lastBlocker.code,
+              state.lastBlockedStage,
+              state.lastBlocker.safeMessage,
+            ) &&
+            noOutputWasRegistered(state)));
       if (
-        state.status === "OPERATOR_REVIEW" ||
-        state.status === "BLOCKED" ||
-        state.status === "FAILED"
+        !retryingHumanClearable &&
+        (state.status === "OPERATOR_REVIEW" ||
+          state.status === "BLOCKED" ||
+          state.status === "FAILED")
       ) {
         return this.finalize(plan, spec, request.runId, checkpointStore);
       }
@@ -253,6 +342,11 @@ export class ExecutionOrchestrator {
     initialSession: BrowserSession,
   ): Promise<{ readonly continue: boolean; readonly session: BrowserSession }> {
     let session = initialSession;
+    const recoveredConversationUrl = recoveredConversationUrlFrom(
+      store.replay().events,
+      spec.executionKey,
+      this.dependencies.artifacts,
+    );
     for (let attempt = 1; attempt <= this.maximumSafeStageRetries + 1; attempt += 1) {
       let result: StageExecutionResult;
       try {
@@ -267,6 +361,9 @@ export class ExecutionOrchestrator {
           // artifacts earlier stages wrote, including ones written by a previous
           // process before an interruption.
           priorArtifacts: checkpointArtifacts(store.replay().events),
+          // Read here, not in the adapter: artifacts are the application
+          // layer's to open, and the browser layer holds no repository.
+          ...(recoveredConversationUrl === undefined ? {} : { recoveredConversationUrl }),
         });
       } catch (error) {
         if (error instanceof BrowserSessionLostError) {

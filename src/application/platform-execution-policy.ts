@@ -1,5 +1,10 @@
 import type { ExecutionStage } from "../domain/stages.js";
 import type { ModelPolicy, OutputField, Platform, RunPlanDefinition } from "../domain/run-plan.js";
+import {
+  requirePlanScope,
+  resolveExecutionProfileId,
+  resolveModelPolicy,
+} from "../domain/run-plan.js";
 import { taskScopeDefinition, type TaskScope } from "./task-scope.js";
 
 export interface PlatformExecutionEntry {
@@ -173,5 +178,49 @@ export function defaultPlatformExecutionPolicy(
         modelPolicy: "UNPINNED_FREE_TIER",
       },
     },
+  });
+}
+
+/**
+ * Rebuilds the execution policy a plan was approved under, from the plan itself.
+ *
+ * The worker used to call `defaultPlatformExecutionPolicy(sheet)` with no
+ * options, which produced a `FULL` scope with no target display names -- a
+ * policy no `FULL` job could satisfy, and one that had nothing to do with what
+ * the plan was actually approved for. Reading the policy back out of the
+ * immutable plan means the run executes under the terms a human reviewed, and
+ * two workbooks benchmarking two different brands do not have to agree.
+ *
+ * Every value here comes from the plan. Nothing is defaulted, and nothing is
+ * read from a request or from global configuration.
+ */
+export function planExecutionPolicy(plan: RunPlanDefinition): StaticPlatformExecutionPolicy {
+  const scope = requirePlanScope(plan);
+  const platforms: Partial<Record<Platform, PlatformExecutionEntry>> = {};
+  // Built from the executions rather than from configuration: these are the
+  // exact profile, model and mode each platform was planned with.
+  for (const execution of plan.executions) {
+    if (platforms[execution.platform] !== undefined) continue;
+    platforms[execution.platform] = {
+      profileId: resolveExecutionProfileId(plan, execution),
+      model: execution.model,
+      ...(execution.mode === undefined ? {} : { mode: execution.mode }),
+      modelPolicy: resolveModelPolicy(execution),
+    };
+  }
+
+  const sheet = plan.executions[0]?.sheet;
+  if (sheet === undefined) throw new Error("A run plan with no executions has no sheet");
+
+  return new StaticPlatformExecutionPolicy({
+    sheet,
+    taskScope: scope.taskScope,
+    targetDisplayNames: scope.targetDisplayNames,
+    // The approved stage list, not what this build would derive today. A plan
+    // approved under one stage set must not silently acquire another because
+    // the scope definition changed after approval.
+    requiredStages: scope.requiredStages,
+    failurePolicy: plan.failurePolicy,
+    platforms,
   });
 }

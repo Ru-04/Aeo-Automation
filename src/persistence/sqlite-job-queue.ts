@@ -42,6 +42,18 @@ export interface ClaimableJobQueue extends JobQueue {
   /** Moves an abandoned job to a state a human or a resume can act on. */
   recoverAbandoned(jobId: string, reason: string, now?: Date): JobRecord;
   isCancellationRequested(jobId: string): boolean;
+  /**
+   * Finalizes cancellation for jobs no worker is executing.
+   *
+   * `requestCancellation` records a request and leaves the state change to the
+   * worker, because a job mid-submission must reach a safe boundary first. But
+   * `claimNext` only ever considers QUEUED rows, so a request recorded against a
+   * job resting in WAITING_FOR_OPERATOR or REVIEW_REQUIRED was never observed by
+   * anything: the job stayed non-terminal for ever and kept counting towards
+   * readiness. This is the observer those two states never had, and it covers
+   * them only -- every other state already has one.
+   */
+  finalizeCancellations(now?: Date): readonly JobRecord[];
   close(): void;
 }
 
@@ -353,6 +365,86 @@ export class SqliteJobQueue implements ClaimableJobQueue {
       .prepare("SELECT cancellation_requested FROM jobs WHERE job_id = ?")
       .get(jobId) as { cancellation_requested: number } | undefined;
     return row?.cancellation_requested === 1;
+  }
+
+  /**
+   * States a cancellation may be finalized from without a worker in the loop.
+   *
+   * Exactly the two that no other observer reaches. Both have already stopped
+   * and released their claim, so nothing is in flight.
+   *
+   * The other three are deliberately absent. QUEUED is not stranded: it is a
+   * claim candidate, and `JobExecutionHandler` cancels it before it loads a
+   * plan or opens anything, which is the worker reaching the job and deciding
+   * rather than the job never being looked at. STARTING and RUNNING may have
+   * something in flight, and only the handler knows what has been submitted;
+   * cancelling one from out here would be the mid-stage kill the request
+   * protocol exists to avoid.
+   */
+  private static readonly FINALIZABLE_STATES: readonly JobState[] = Object.freeze([
+    "WAITING_FOR_OPERATOR",
+    "REVIEW_REQUIRED",
+  ]);
+
+  public finalizeCancellations(now: Date = new Date()): readonly JobRecord[] {
+    const timestamp = now.toISOString();
+    const states = SqliteJobQueue.FINALIZABLE_STATES;
+    const placeholders = states.map(() => "?").join(",");
+    const candidates = this.database
+      .prepare(
+        `SELECT job_id, state FROM jobs
+           WHERE cancellation_requested = 1
+             AND state IN (${placeholders})
+             AND claim_owner IS NULL
+           ORDER BY created_at ASC`,
+      )
+      .all(...states) as { job_id: string; state: string }[];
+
+    const cancelled: JobRecord[] = [];
+    for (const candidate of candidates) {
+      // One transaction per job, each re-checking the state it selected on. A
+      // worker may claim a QUEUED row between the read above and the write
+      // below; the conditional predicate makes that a no-op here rather than a
+      // cancellation landing on a job someone has started -- the same idiom
+      // `claimNext` uses to lose a race cleanly.
+      this.database.exec("BEGIN IMMEDIATE");
+      try {
+        const updated = this.database
+          .prepare(
+            `UPDATE jobs SET state = 'CANCELLED', updated_at = ?, state_reason = ?,
+               finished_at = ?, claim_owner = NULL, claim_expires_at = NULL
+             WHERE job_id = ? AND state = ? AND claim_owner IS NULL
+               AND cancellation_requested = 1`,
+          )
+          .run(
+            timestamp,
+            "Cancellation requested by an operator and finalized while the job was not executing. No browser was opened and no prompt was submitted.",
+            timestamp,
+            candidate.job_id,
+            candidate.state,
+          );
+        if (Number(updated.changes) === 0) {
+          this.database.exec("COMMIT");
+          continue;
+        }
+        // History is appended, never rewritten: the row's earlier events stay
+        // exactly as they were and this becomes the next one.
+        this.appendEvent(
+          candidate.job_id,
+          candidate.state,
+          "CANCELLED",
+          "cancellation finalized",
+          "operator",
+          timestamp,
+        );
+        this.database.exec("COMMIT");
+      } catch (error) {
+        this.rollbackQuietly();
+        throw error;
+      }
+      cancelled.push(this.requireRecord(candidate.job_id));
+    }
+    return Object.freeze(cancelled);
   }
 
   /* ---------------------------------- claim --------------------------------- */
