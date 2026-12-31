@@ -37,6 +37,9 @@ __pycache__/
 .env.*
 *.log
 
+# Browser snapshots from MCP sessions can contain account details
+.playwright-mcp/
+
 # Temporary execution locks
 *.lock
 
